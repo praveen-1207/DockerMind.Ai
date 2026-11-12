@@ -1,0 +1,111 @@
+"""
+DockMind AI - Docker Build & AI Auto-Fix API Routes
+"""
+
+from fastapi import APIRouter, HTTPException
+from backend.app.schemas.project import (
+    BuildRequest,
+    BuildStatusResponse,
+    AutoFixRequest,
+    AutoFixResponse,
+)
+from backend.app.services.docker_build_service import (
+    start_docker_build,
+    get_build_status,
+    cancel_build,
+    BUILD_SESSIONS,
+)
+from backend.app.services.project_service import get_project_dir
+from backend.app.ai.error_analyzer import analyze_build_error
+from backend.app.ai.fix_generator import apply_surgical_fix
+
+
+router = APIRouter(prefix="/api/docker/build", tags=["Build & AutoFix"])
+
+# Track attempts per build session
+SESSION_FIX_ATTEMPTS: dict[str, int] = {}
+
+
+@router.post("", response_model=dict)
+async def trigger_build(req: BuildRequest):
+    build_id = start_docker_build(
+        session_id=req.session_id,
+        image_tag=req.image_tag,
+        simulate_build=req.simulate_build,
+    )
+    return {"build_id": build_id, "session_id": req.session_id}
+
+
+@router.get("/{build_id}/logs", response_model=BuildStatusResponse)
+async def fetch_build_logs(build_id: str):
+    status = get_build_status(build_id)
+    if not status:
+        raise HTTPException(status_code=404, detail="Build session not found.")
+    return status
+
+
+@router.post("/{build_id}/cancel", response_model=dict)
+async def request_cancel(build_id: str):
+    cancelled = cancel_build(build_id)
+    return {"cancelled": cancelled, "build_id": build_id}
+
+
+@router.post("/{build_id}/fix", response_model=AutoFixResponse)
+async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
+    status = get_build_status(build_id)
+    if not status:
+        raise HTTPException(status_code=404, detail="Build session not found.")
+
+    current_attempts = SESSION_FIX_ATTEMPTS.get(build_id, 0)
+    if current_attempts >= 3:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum AI Auto-Fix limit of 3 attempts reached. Please review Dockerfile manually.",
+        )
+
+    project_dir = get_project_dir(req.session_id)
+    dockerfile_path = project_dir / "Dockerfile"
+    dockerfile_content = dockerfile_path.read_text(encoding="utf-8") if dockerfile_path.is_file() else ""
+
+    # Perform analysis
+    analysis_res = await analyze_build_error(
+        dockerfile=dockerfile_content,
+        log_lines=status.log_lines,
+        session_id=req.session_id,
+    )
+
+    applied = False
+    diff = ""
+    affected_file = analysis_res.get("affected_file", "Dockerfile")
+    orig_snippet = analysis_res.get("original_snippet", "")
+    repl_snippet = analysis_res.get("replacement_snippet", "")
+
+    if req.apply_fix and repl_snippet:
+        success, diff, msg = apply_surgical_fix(
+            session_id=req.session_id,
+            target_file=affected_file,
+            original_snippet=orig_snippet,
+            replacement_snippet=repl_snippet,
+        )
+        if success:
+            applied = True
+            current_attempts += 1
+            SESSION_FIX_ATTEMPTS[build_id] = current_attempts
+
+    remaining = max(0, 3 - current_attempts)
+
+    return AutoFixResponse(
+        build_id=build_id,
+        session_id=req.session_id,
+        attempt_number=current_attempts + (1 if not applied else 0),
+        max_attempts=3,
+        error_summary=analysis_res.get("error_summary", "Build error detected"),
+        root_cause=analysis_res.get("root_cause", "Step exited with error code"),
+        suggested_fix=analysis_res.get("suggested_fix", "Update configuration"),
+        affected_file=affected_file,
+        original_snippet=orig_snippet,
+        replacement_snippet=repl_snippet,
+        diff=diff,
+        applied=applied,
+        remaining_attempts=remaining,
+    )
