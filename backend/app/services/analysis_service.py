@@ -4,7 +4,7 @@ Orchestrates framework detection, dependency parsing, port sniffers, and structu
 """
 
 from pathlib import Path
-from backend.app.schemas.project import ProjectAnalysisResponse, DependencyItem
+from backend.app.schemas.analysis import ProjectAnalysisResponse, DependencyItem
 from backend.app.services.project_service import get_project_dir, build_file_tree
 from backend.app.analyzers.framework_detector import detect_framework
 from backend.app.analyzers.dependency_detector import detect_dependencies_and_manager

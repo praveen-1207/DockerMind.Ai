@@ -6,7 +6,7 @@ Clones public repositories using Git CLI with depth limits, execution timeout, a
 import subprocess
 from pathlib import Path
 import httpx
-from backend.app.config import CLONE_TIMEOUT_SECONDS, MAX_REPO_SIZE_MB
+from backend.app.core.config import CLONE_TIMEOUT_SECONDS, MAX_REPO_SIZE_MB
 from backend.app.services.project_service import remove_path
 
 

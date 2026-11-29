@@ -4,7 +4,7 @@ DockMind AI - Docker Security Audit API Routes
 
 from fastapi import APIRouter
 from pydantic import BaseModel
-from backend.app.schemas.project import SecurityAuditResponse
+from backend.app.schemas.security import SecurityAuditResponse
 from backend.app.services.security_service import audit_session_security
 
 

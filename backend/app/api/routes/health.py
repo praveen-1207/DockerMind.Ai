@@ -6,10 +6,10 @@ import platform
 import shutil
 import sys
 from fastapi import APIRouter
-from backend.app.schemas.project import HealthStatus
+from backend.app.schemas.health import HealthStatus
 from backend.app.ai.ollama_client import check_ollama_status
 from backend.app.services.docker_build_service import is_docker_available
-from backend.app.config import OLLAMA_MODEL
+from backend.app.core.config import OLLAMA_MODEL
 
 
 router = APIRouter(prefix="/api", tags=["Health"])

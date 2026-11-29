@@ -6,7 +6,7 @@ Zero-Cost local LLM client using Ollama's HTTP API (CPU-optimized, sequential ex
 import json
 from typing import Any
 import httpx
-from backend.app.config import OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_REQUEST_TIMEOUT
+from backend.app.core.config import OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_REQUEST_TIMEOUT
 
 
 async def check_ollama_status() -> dict[str, Any]:

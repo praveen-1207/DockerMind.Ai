@@ -4,7 +4,7 @@ Generates production-grade, multi-stage, security-hardened Dockerfiles, .dockeri
 """
 
 from pathlib import Path
-from backend.app.schemas.project import GenerateDockerConfigRequest, DockerConfigResponse
+from backend.app.schemas.configuration import GenerateDockerConfigRequest, DockerConfigResponse
 from backend.app.services.project_service import get_project_dir, get_session_dir
 
 

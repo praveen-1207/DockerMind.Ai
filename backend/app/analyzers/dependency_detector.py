@@ -6,7 +6,7 @@ Extracts dependencies and determines package managers without executing untruste
 import json
 import re
 from pathlib import Path
-from backend.app.schemas.project import DependencyItem
+from backend.app.schemas.analysis import DependencyItem
 
 
 def detect_dependencies_and_manager(project_dir: Path) -> tuple[str, list[str], list[DependencyItem]]:

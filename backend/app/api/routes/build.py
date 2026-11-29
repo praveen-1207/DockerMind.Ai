@@ -3,7 +3,7 @@ DockMind AI - Docker Build & AI Auto-Fix API Routes
 """
 
 from fastapi import APIRouter, HTTPException
-from backend.app.schemas.project import (
+from backend.app.schemas.build import (
     BuildRequest,
     BuildStatusResponse,
     AutoFixRequest,

@@ -7,7 +7,7 @@ Enforces maximum 3 attempts per session.
 import difflib
 import shutil
 from pathlib import Path
-from backend.app.config import MAX_AI_FIX_ATTEMPTS
+from backend.app.core.config import MAX_AI_FIX_ATTEMPTS
 from backend.app.services.project_service import get_project_dir, get_session_dir
 
 

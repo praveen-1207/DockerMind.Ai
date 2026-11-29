@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Dict, Any
-from backend.app.schemas.project import BuildStatusResponse
+from backend.app.schemas.build import BuildStatusResponse
 from backend.app.services.project_service import get_project_dir, get_session_dir
 
 

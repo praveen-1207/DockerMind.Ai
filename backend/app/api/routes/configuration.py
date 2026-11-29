@@ -3,7 +3,7 @@ DockMind AI - Docker Configuration API Routes
 """
 
 from fastapi import APIRouter, HTTPException
-from backend.app.schemas.project import GenerateDockerConfigRequest, DockerConfigResponse
+from backend.app.schemas.configuration import GenerateDockerConfigRequest, DockerConfigResponse
 from backend.app.services.analysis_service import analyze_session_project
 from backend.app.services.dockerfile_service import generate_configurations_for_session
 

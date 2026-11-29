@@ -9,7 +9,7 @@ import socket
 import urllib.parse
 import zipfile
 from pathlib import Path
-from backend.app.config import MAX_REPO_SIZE_MB, MAX_EXTRACTED_FILES, MAX_FILE_SIZE_BYTES
+from backend.app.core.config import MAX_REPO_SIZE_MB, MAX_EXTRACTED_FILES, MAX_FILE_SIZE_BYTES
 
 
 # Regex for public GitHub repositories

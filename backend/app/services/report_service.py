@@ -6,7 +6,7 @@ Generates comprehensive Markdown & JSON reports, command shortcuts, and download
 import io
 import zipfile
 from pathlib import Path
-from backend.app.schemas.project import FinalReportResponse
+from backend.app.schemas.report import FinalReportResponse
 from backend.app.services.project_service import get_project_dir, get_session_dir
 
 

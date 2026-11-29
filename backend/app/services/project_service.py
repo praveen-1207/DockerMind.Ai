@@ -9,7 +9,7 @@ import shutil
 import stat
 import uuid
 from pathlib import Path
-from backend.app.config import WORKSPACE_BASE_DIR
+from backend.app.core.config import WORKSPACE_BASE_DIR
 
 
 

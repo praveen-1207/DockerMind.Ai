@@ -78,7 +78,7 @@ source .venv/bin/activate
 
 ### 1. Prerequisites
 - **Python 3.12**
-- **Node.js (v18+)**
+- **Node.js (20.19+ or 22.12+)**
 - **Docker Engine / Docker Desktop** (optional for static validation, required for container image builds)
 - **Ollama** (optional for local AI synthesis; static AST rules engine serves as fallback)
 
@@ -98,7 +98,7 @@ ollama serve
 py -3.12 -m venv .venv
 .venv\Scripts\activate
 pip install -r backend/requirements.txt
-npm install
+npm ci --prefix frontend
 ```
 
 ```bash
@@ -106,7 +106,7 @@ npm install
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
-npm install
+npm ci --prefix frontend
 ```
 
 ### 4. Run the Full-Stack Application
@@ -122,56 +122,51 @@ The server will start at `http://localhost:3000`.
 ## 🛠️ Project Structure
 
 ```text
-dockmind-ai/
+DockMind.Ai/
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── hooks/
+│   │   ├── services/
+│   │   ├── types/
+│   │   ├── utils/
+│   │   ├── App.tsx
+│   │   ├── index.css
+│   │   └── main.tsx
+│   ├── index.html
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── server.ts
+│   ├── tsconfig.json
+│   └── vite.config.ts
 ├── backend/
 │   ├── app/
-│   │   ├── ai/
-│   │   │   ├── error_analyzer.py      # Dual-engine error analysis (Ollama + static rules)
-│   │   │   ├── fix_generator.py       # Surgical diff generation and .bak backups
-│   │   │   ├── ollama_client.py       # Local Ollama HTTP API client
-│   │   │   └── prompt_templates.py    # Structured prompts for Qwen2.5-Coder
-│   │   ├── analyzers/
-│   │   │   ├── dependency_detector.py # Manifest parsing (pip, npm, poetry, yarn, pnpm)
-│   │   │   ├── framework_detector.py  # Framework identification (FastAPI, Flask, Next, Vite)
-│   │   │   ├── node_analyzer.py       # Node script, port, and multi-stage analysis
-│   │   │   └── python_analyzer.py     # AST parsing, entry point & port sniffer
-│   │   ├── api/
-│   │   │   └── routes/                # FastAPI endpoint handlers
+│   │   ├── api/routes/
+│   │   ├── core/
 │   │   ├── services/
-│   │   │   ├── docker_build_service.py # Live streaming build executor
-│   │   │   ├── dockerfile_service.py   # Multi-stage Dockerfile generator
-│   │   │   ├── github_service.py       # Public shallow git clone
-│   │   │   ├── project_service.py      # Session workspace manager
-│   │   │   ├── report_service.py       # Markdown and zip bundle builder
-│   │   │   ├── security_service.py     # Static credential & CIS benchmark auditor
-│   │   │   └── verification_service.py # SSRF protection and Zip Slip defense
-│   │   ├── config.py                  # Hardware profiles and timeouts
-│   │   ├── main.py                    # FastAPI application
-│   │   └── schemas/                   # Pydantic schemas
-│   └── requirements.txt               # Pinned Python 3.12 dependencies
-├── src/
-│   ├── components/
-│   │   ├── AnalysisSection.tsx        # Phase 4: Stack & file tree breakdown
-│   │   ├── AutoFixSection.tsx         # Phase 8: AI auto-fix with 3-attempt limit
-│   │   ├── BuildSection.tsx           # Phase 7: Build trigger & LiveTerminal
-│   │   ├── CodeViewer.tsx             # Tabbed syntax code viewer
-│   │   ├── ConfigurationSection.tsx   # Phase 5: Dockerfile, .dockerignore, compose
-│   │   ├── EngineStatusModal.tsx      # System diagnostics (Python 3.12 / Ollama)
-│   │   ├── FinalReportSection.tsx     # Phase 9: Report & quick shell commands
-│   │   ├── HeroSection.tsx            # Phase 2: Input & sample projects
-│   │   ├── HowItWorksSection.tsx      # Architecture & setup guide
-│   │   ├── LiveTerminal.tsx           # ANSI color live terminal log streaming
-│   │   ├── Navbar.tsx                 # Header navigation & engine status
-│   │   ├── ProgressTracker.tsx        # 7-stage workflow stepper
-│   │   └── VerificationSection.tsx    # Phase 3: Checks and security
-│   ├── services/                      # Frontend API client
-│   ├── types/                         # TypeScript interfaces
-│   ├── App.tsx                        # Single-page coordinator
-│   ├── index.css                      # Tailwind v4 dark theme styles
-│   └── main.tsx
-├── server.ts                          # Express full-stack proxy & Vite dev server
+│   │   ├── analyzers/
+│   │   ├── ai/
+│   │   ├── models/
+│   │   ├── schemas/
+│   │   ├── utils/
+│   │   └── main.py
+│   ├── tests/
+│   ├── requirements.txt
+│   └── .env.example
+├── scripts/
+├── docs/
+├── .gitignore
+├── README.md
+├── .env.example
+├── metadata.json
 └── package.json
 ```
+
+`npm run dev` at the repository root delegates to the frontend server. The frontend server launches FastAPI from the repository root, so the existing `.venv` and `backend.app.main:app` entry point continue to work. Empty `pages`, `hooks`, `utils`, `models`, and `scripts` directories are reserved for future modules; they do not contain application code yet.
+
+`metadata.json` remains unchanged at the root as existing platform metadata; relocating it would require confirming that the hosting tooling does not depend on that path.
 
 ---
 

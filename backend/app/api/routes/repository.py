@@ -3,7 +3,7 @@ DockMind AI - Repository & Upload API Routes
 """
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from backend.app.schemas.project import VerifyRepoRequest, VerifyRepoResponse, UploadResponse
+from backend.app.schemas.repository import VerifyRepoRequest, VerifyRepoResponse, UploadResponse
 from backend.app.services.verification_service import validate_github_url, validate_and_extract_zip
 from backend.app.services.github_service import fetch_github_metadata, clone_public_repo
 from backend.app.services.project_service import create_session, get_project_dir, cleanup_session

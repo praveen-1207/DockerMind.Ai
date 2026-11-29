@@ -3,7 +3,7 @@ DockMind AI - Report Generation & Download API Routes
 """
 
 from fastapi import APIRouter, HTTPException, Response
-from backend.app.schemas.project import FinalReportResponse
+from backend.app.schemas.report import FinalReportResponse
 from backend.app.services.docker_build_service import BUILD_SESSIONS
 from backend.app.services.analysis_service import analyze_session_project
 from backend.app.services.security_service import audit_session_security

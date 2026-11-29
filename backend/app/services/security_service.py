@@ -6,7 +6,7 @@ Detects hardcoded secrets, root user execution, dangerous instructions, and unma
 
 import re
 from pathlib import Path
-from backend.app.schemas.project import SecurityAuditIssue, SecurityAuditResponse
+from backend.app.schemas.security import SecurityAuditIssue, SecurityAuditResponse
 from backend.app.services.project_service import get_project_dir
 
 

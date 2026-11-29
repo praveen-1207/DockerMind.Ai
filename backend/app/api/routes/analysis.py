@@ -3,7 +3,7 @@ DockMind AI - Project Analysis API Routes
 """
 
 from fastapi import APIRouter, HTTPException
-from backend.app.schemas.project import AnalysisRequest, ProjectAnalysisResponse
+from backend.app.schemas.analysis import AnalysisRequest, ProjectAnalysisResponse
 from backend.app.services.analysis_service import analyze_session_project
 
 
