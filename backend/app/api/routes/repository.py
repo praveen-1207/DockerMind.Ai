@@ -6,7 +6,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from backend.app.schemas.project import VerifyRepoRequest, VerifyRepoResponse, UploadResponse
 from backend.app.services.verification_service import validate_github_url, validate_and_extract_zip
 from backend.app.services.github_service import fetch_github_metadata, clone_public_repo
-from backend.app.services.project_service import create_session, get_project_dir, get_session_dir
+from backend.app.services.project_service import create_session, get_project_dir, cleanup_session
 
 
 router = APIRouter(prefix="/api", tags=["Repository"])
@@ -35,12 +35,13 @@ async def verify_repository(req: VerifyRepoRequest):
         )
 
     # Create workspace session
-    session_id, session_dir = create_session()
+    session_id, _ = create_session()
     project_dir = get_project_dir(session_id)
 
     # Clone repository
     cloned, clone_msg = clone_public_repo(req.github_url, project_dir)
     if not cloned:
+        cleanup_session(session_id)
         return VerifyRepoResponse(
             valid=False,
             repo_name=repo,

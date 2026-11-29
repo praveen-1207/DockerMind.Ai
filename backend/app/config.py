@@ -5,6 +5,7 @@ Strictly Zero-Cost, Local Hardware Optimized (ASUS VivoBook 15 / Intel i5 / 8GB 
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 # Verify Python Version is 3.12
@@ -14,7 +15,12 @@ if PYTHON_VERSION_TUPLE != (3, 12):
     pass
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-WORKSPACE_BASE_DIR = Path(os.environ.get("DOCKMIND_WORKSPACE_DIR", "/tmp/dockmind_workspaces"))
+workspace_dir = os.environ.get("DOCKMIND_WORKSPACE_DIR")
+WORKSPACE_BASE_DIR = (
+    Path(workspace_dir).expanduser()
+    if workspace_dir
+    else Path(tempfile.gettempdir()) / "dockmind_workspaces"
+)
 WORKSPACE_BASE_DIR.mkdir(parents=True, exist_ok=True)
 
 # Hardware & Resource Limits

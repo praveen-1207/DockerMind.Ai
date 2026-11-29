@@ -51,6 +51,7 @@ export default function App() {
   const [sessionId, setSessionId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
+  const verificationInFlightRef = useRef(false);
 
   // Stage Artifacts
   const [verifyData, setVerifyData] = useState<VerifyRepoResponse | null>(null);
@@ -110,19 +111,22 @@ export default function App() {
 
   // Stage 1 -> 2: Verify GitHub URL
   const handleVerifyUrl = async (url: string) => {
+    if (verificationInFlightRef.current) return;
+    verificationInFlightRef.current = true;
     try {
       setLoading(true);
       setGeneralError(null);
+      setSessionId('');
+      setMaxUnlockedStage('input');
       const res = await verifyRepository(url);
       setVerifyData(res);
-      if (res.session_id) {
-        setSessionId(res.session_id);
-      }
+      setSessionId(res.valid ? res.session_id : '');
       setActiveStage('verified');
-      updateMaxUnlocked('verified');
+      setMaxUnlockedStage(res.valid ? 'verified' : 'input');
     } catch (err: any) {
       setGeneralError(err.message || 'Failed to verify GitHub repository.');
     } finally {
+      verificationInFlightRef.current = false;
       setLoading(false);
     }
   };

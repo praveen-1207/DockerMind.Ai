@@ -4,18 +4,24 @@ Manages temporary session workspaces, structure generation, and file cleanup.
 """
 
 import json
+import os
 import shutil
+import stat
 import uuid
 from pathlib import Path
 from backend.app.config import WORKSPACE_BASE_DIR
 
 
+
 def create_session() -> tuple[str, Path]:
     """Generates a unique session ID and creates its isolated workspace."""
-    session_id = uuid.uuid4().hex[:12]
+    session_id = uuid.uuid4().hex
     session_dir = WORKSPACE_BASE_DIR / session_id
-    project_files_dir = session_dir / "repo"
-    project_files_dir.mkdir(parents=True, exist_ok=True)
+
+    # Create only the session directory.
+    # Git clone will create the repo directory itself.
+    session_dir.mkdir(parents=True, exist_ok=False)
+
     return session_id, session_dir
 
 
@@ -30,11 +36,26 @@ def get_project_dir(session_id: str) -> Path:
     return get_session_dir(session_id) / "repo"
 
 
+def remove_path(path: Path):
+    """Removes an owned workspace path, including read-only files created by Git on Windows."""
+    if path.is_symlink():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path, onerror=_remove_readonly)
+    elif path.exists():
+        path.unlink()
+
+
+def _remove_readonly(func, path, _exc_info):
+    os.chmod(path, stat.S_IREAD | stat.S_IWRITE)
+    func(path)
+
+
 def cleanup_session(session_id: str):
     """Safely removes session files."""
     session_dir = get_session_dir(session_id)
-    if session_dir.exists() and session_dir.is_dir():
-        shutil.rmtree(session_dir, ignore_errors=True)
+    if session_dir.is_symlink() or session_dir.is_dir():
+        remove_path(session_dir)
 
 
 def build_file_tree(dir_path: Path, max_depth: int = 4, current_depth: int = 0) -> list[dict]:

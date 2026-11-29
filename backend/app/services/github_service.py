@@ -3,11 +3,11 @@ DockMind AI - GitHub Clone Service
 Clones public repositories using Git CLI with depth limits, execution timeout, and size validation.
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 import httpx
 from backend.app.config import CLONE_TIMEOUT_SECONDS, MAX_REPO_SIZE_MB
+from backend.app.services.project_service import remove_path
 
 
 async def fetch_github_metadata(owner: str, repo: str) -> dict:
@@ -74,18 +74,18 @@ def clone_public_repo(repo_url: str, target_dir: Path) -> tuple[bool, str]:
         # Calculate cloned size
         total_size = sum(f.stat().st_size for f in target_dir.rglob("*") if f.is_file())
         if total_size > MAX_REPO_SIZE_MB * 1024 * 1024:
-            shutil.rmtree(target_dir, ignore_errors=True)
+            remove_path(target_dir)
             return False, f"Cloned repository exceeds size limit of {MAX_REPO_SIZE_MB} MB."
 
         # Remove .git folder to save space and remove git internal history
         git_folder = target_dir / ".git"
         if git_folder.exists():
-            shutil.rmtree(git_folder, ignore_errors=True)
+            remove_path(git_folder)
 
         return True, "Repository cloned successfully."
     except subprocess.TimeoutExpired:
-        shutil.rmtree(target_dir, ignore_errors=True)
+        remove_path(target_dir)
         return False, f"Git clone timed out after {CLONE_TIMEOUT_SECONDS} seconds."
     except Exception as e:
-        shutil.rmtree(target_dir, ignore_errors=True)
+        remove_path(target_dir)
         return False, f"Error cloning repository: {str(e)}"
