@@ -14,6 +14,8 @@ from backend.app.services.docker_build_service import (
     get_build_status,
     cancel_build,
     BUILD_SESSIONS,
+    BuildDisabledError,
+    get_build_rejection_reason,
 )
 from backend.app.services.project_service import get_project_dir
 from backend.app.ai.error_analyzer import analyze_build_error
@@ -28,11 +30,18 @@ SESSION_FIX_ATTEMPTS: dict[str, int] = {}
 
 @router.post("", response_model=dict)
 async def trigger_build(req: BuildRequest):
-    build_id = start_docker_build(
-        session_id=req.session_id,
-        image_tag=req.image_tag,
-        simulate_build=req.simulate_build,
-    )
+    reason = get_build_rejection_reason(req.simulate_build)
+    if reason:
+        raise HTTPException(status_code=503, detail=reason)
+
+    try:
+        build_id = start_docker_build(
+            session_id=req.session_id,
+            image_tag=req.image_tag,
+            simulate_build=req.simulate_build,
+        )
+    except BuildDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"build_id": build_id, "session_id": req.session_id}
 
 

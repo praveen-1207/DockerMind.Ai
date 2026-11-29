@@ -6,7 +6,14 @@ Strictly Zero-Cost Docker Optimization Platform
 import sys
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from backend.app.api.routes import repository, analysis, configuration, security, build, report, health
+from backend.app.core.config import DEMO_MODE
+from backend.app.core.demo_access import (
+    AccessVerificationUnavailable,
+    InvalidAccessAssertion,
+    verify_access_assertion,
+)
 
 # Strictly verify Python 3.12 compatibility
 if sys.version_info[:2] != (3, 12):
@@ -18,14 +25,42 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Enable CORS for local Vite development
+# The browser uses the same-origin Express proxy; direct local development is
+# limited to the known frontend origins.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def require_cloudflare_access(request, call_next):
+    if DEMO_MODE and (
+        request.url.path == "/api" or request.url.path.startswith("/api/")
+    ):
+        assertion = request.headers.get("cf-access-jwt-assertion")
+        if not assertion:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Cloudflare Access authentication is required."},
+            )
+        try:
+            await verify_access_assertion(assertion)
+        except InvalidAccessAssertion:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Cloudflare Access authentication is invalid."},
+            )
+        except AccessVerificationUnavailable:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Cloudflare Access verification is unavailable."},
+            )
+    return await call_next(request)
+
 
 # Include API Routers
 app.include_router(repository.router)

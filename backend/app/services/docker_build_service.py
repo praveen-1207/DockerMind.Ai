@@ -1,7 +1,7 @@
 """
 DockMind AI - Docker Build Service
-Executes actual Docker builds when Docker daemon is available, or performs real syntax/layer validation.
-Supports live log streaming and cancellation.
+Runs static validation or a Docker build when an isolated builder is verified.
+Actual Docker builds remain blocked until that readiness gate is enabled in code.
 """
 
 import asyncio
@@ -12,12 +12,34 @@ import time
 import uuid
 from pathlib import Path
 from typing import Dict, Any
+from backend.app.core.config import (
+    DEMO_BUILDS_ENABLED,
+    DEMO_MODE,
+    ISOLATED_BUILD_ENVIRONMENT_READY,
+    is_demo_build_kill_switch_active,
+)
 from backend.app.schemas.build import BuildStatusResponse
 from backend.app.services.project_service import get_project_dir, get_session_dir
 
 
 # In-memory store for active and completed builds
 BUILD_SESSIONS: Dict[str, Dict[str, Any]] = {}
+
+
+class BuildDisabledError(RuntimeError):
+    """Raised when build execution is blocked by safety controls."""
+
+
+def get_build_rejection_reason(simulate_build: bool = False) -> str | None:
+    if is_demo_build_kill_switch_active():
+        return "Builds are disabled by the emergency kill switch."
+    if DEMO_MODE and not DEMO_BUILDS_ENABLED:
+        return "Docker builds are disabled in demo mode."
+    if DEMO_MODE and not ISOLATED_BUILD_ENVIRONMENT_READY:
+        return "Demo builds require a verified isolated build environment."
+    if not simulate_build and not ISOLATED_BUILD_ENVIRONMENT_READY:
+        return "Actual Docker builds are disabled until build isolation is verified."
+    return None
 
 
 def is_docker_available() -> bool:
@@ -38,6 +60,10 @@ def start_docker_build(session_id: str, image_tag: str | None = None, simulate_b
     """
     Initializes a new build session.
     """
+    reason = get_build_rejection_reason(simulate_build)
+    if reason:
+        raise BuildDisabledError(reason)
+
     build_id = f"build-{uuid.uuid4().hex[:8]}"
     project_dir = get_project_dir(session_id)
     image_name = image_tag or f"dockmind-{session_id[:8]}:latest"
@@ -70,6 +96,14 @@ async def _run_build_worker(build_id: str, session_id: str, project_dir: Path, i
     def log(msg: str):
         session["log_lines"].append(msg)
         session["duration_seconds"] = round(time.time() - session["start_time"], 2)
+
+    reason = get_build_rejection_reason(simulate_build)
+    if reason:
+        session["status"] = "failed"
+        session["current_stage"] = "Build Disabled"
+        session["error_message"] = reason
+        log(f"[DockMind Build Engine] {reason}")
+        return
 
     log(f"[DockMind Build Engine] Initializing build for image: {image_name}")
     log(f"[DockMind Build Engine] Context: {project_dir}")

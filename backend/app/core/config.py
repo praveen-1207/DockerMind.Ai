@@ -4,6 +4,7 @@ Strictly Zero-Cost, Local Hardware Optimized (ASUS VivoBook 15 / Intel i5 / 8GB 
 """
 
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -30,6 +31,71 @@ MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB per file
 CLONE_TIMEOUT_SECONDS = 45
 BUILD_TIMEOUT_SECONDS = 180
 MAX_AI_FIX_ATTEMPTS = 3
+
+# Demo access and build controls
+def _read_bool_env(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+
+    normalized = value.strip().casefold()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean value.")
+
+
+DEMO_MODE = _read_bool_env("DEMO_MODE", False)
+DEMO_BUILDS_ENABLED = _read_bool_env("DEMO_BUILDS_ENABLED", False)
+ISOLATED_BUILD_ENVIRONMENT_READY = False
+
+CLOUDFLARE_ACCESS_TEAM_DOMAIN = os.environ.get(
+    "CLOUDFLARE_ACCESS_TEAM_DOMAIN", ""
+).strip().lower()
+CLOUDFLARE_ACCESS_AUD = os.environ.get("CLOUDFLARE_ACCESS_AUD", "").strip()
+DEMO_ALLOWED_EMAILS = frozenset(
+    email.strip().casefold()
+    for email in os.environ.get("DEMO_ALLOWED_EMAILS", "").split(",")
+    if email.strip()
+)
+
+_kill_switch_path = os.environ.get("DEMO_BUILD_KILL_SWITCH_FILE", "").strip()
+DEMO_BUILD_KILL_SWITCH_FILE = (
+    Path(_kill_switch_path).expanduser().resolve()
+    if _kill_switch_path
+    else WORKSPACE_BASE_DIR / ".dockmind-builds-disabled"
+)
+
+if DEMO_MODE:
+    if not re.fullmatch(
+        r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com",
+        CLOUDFLARE_ACCESS_TEAM_DOMAIN,
+    ):
+        raise RuntimeError(
+            "DEMO_MODE requires CLOUDFLARE_ACCESS_TEAM_DOMAIN in "
+            "<team>.cloudflareaccess.com format."
+        )
+    if not CLOUDFLARE_ACCESS_AUD:
+        raise RuntimeError("DEMO_MODE requires CLOUDFLARE_ACCESS_AUD.")
+    if not DEMO_ALLOWED_EMAILS or any(
+        "@" not in email or any(character.isspace() for character in email)
+        for email in DEMO_ALLOWED_EMAILS
+    ):
+        raise RuntimeError(
+            "DEMO_MODE requires a comma-separated DEMO_ALLOWED_EMAILS allowlist."
+        )
+
+
+def is_demo_build_kill_switch_active() -> bool:
+    try:
+        DEMO_BUILD_KILL_SWITCH_FILE.stat()
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    return True
+
 
 # Local Ollama AI Settings (Zero-Cost, Local CPU Inference)
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
