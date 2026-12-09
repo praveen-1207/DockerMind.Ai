@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.app.api.routes import repository, analysis, configuration, security, build, report, health
-from backend.app.core.config import DEMO_MODE
+from backend.app.core.config import REQUIRE_CLOUDFLARE_ACCESS
 from backend.app.core.demo_access import (
     AccessVerificationUnavailable,
     InvalidAccessAssertion,
@@ -38,7 +38,7 @@ app.add_middleware(
 
 @app.middleware("http")
 async def require_cloudflare_access(request, call_next):
-    if DEMO_MODE and (
+    if REQUIRE_CLOUDFLARE_ACCESS and (
         request.url.path == "/api" or request.url.path.startswith("/api/")
     ):
         assertion = request.headers.get("cf-access-jwt-assertion")

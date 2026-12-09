@@ -47,6 +47,9 @@ def _read_bool_env(name: str, default: bool) -> bool:
 
 
 DEMO_MODE = _read_bool_env("DEMO_MODE", False)
+REQUIRE_CLOUDFLARE_ACCESS = (
+    DEMO_MODE or os.environ.get("NODE_ENV", "").casefold() == "production"
+)
 DEMO_BUILDS_ENABLED = _read_bool_env("DEMO_BUILDS_ENABLED", False)
 ISOLATED_BUILD_ENVIRONMENT_READY = False
 
@@ -67,23 +70,27 @@ DEMO_BUILD_KILL_SWITCH_FILE = (
     else WORKSPACE_BASE_DIR / ".dockmind-builds-disabled"
 )
 
-if DEMO_MODE:
+if REQUIRE_CLOUDFLARE_ACCESS:
+    access_required_by = "DEMO_MODE" if DEMO_MODE else "NODE_ENV=production"
     if not re.fullmatch(
         r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com",
         CLOUDFLARE_ACCESS_TEAM_DOMAIN,
     ):
         raise RuntimeError(
-            "DEMO_MODE requires CLOUDFLARE_ACCESS_TEAM_DOMAIN in "
+            f"{access_required_by} requires CLOUDFLARE_ACCESS_TEAM_DOMAIN in "
             "<team>.cloudflareaccess.com format."
         )
     if not CLOUDFLARE_ACCESS_AUD:
-        raise RuntimeError("DEMO_MODE requires CLOUDFLARE_ACCESS_AUD.")
+        raise RuntimeError(
+            f"{access_required_by} requires CLOUDFLARE_ACCESS_AUD."
+        )
     if not DEMO_ALLOWED_EMAILS or any(
         "@" not in email or any(character.isspace() for character in email)
         for email in DEMO_ALLOWED_EMAILS
     ):
         raise RuntimeError(
-            "DEMO_MODE requires a comma-separated DEMO_ALLOWED_EMAILS allowlist."
+            f"{access_required_by} requires a comma-separated "
+            "DEMO_ALLOWED_EMAILS allowlist."
         )
 
 

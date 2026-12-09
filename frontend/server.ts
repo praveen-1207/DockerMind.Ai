@@ -1,8 +1,8 @@
 import express from 'express';
-import http from 'http';
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { createApiProxyMiddleware } from './api-proxy.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,6 +11,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 const FASTAPI_PORT = 8001;
+const IS_PRODUCTION = process.env.NODE_ENV?.toLowerCase() === 'production';
 
 // Spawn Python 3.12 FastAPI Backend as a managed child process
 let pythonProcess: ChildProcess | null = null;
@@ -63,42 +64,14 @@ process.on('SIGTERM', () => {
 
 startFastApiBackend();
 
-// Proxy /api/* to FastAPI backend
-app.use('/api', (req, res) => {
-  const options: http.RequestOptions = {
-    hostname: '127.0.0.1',
-    port: FASTAPI_PORT,
-    path: req.originalUrl,
-    method: req.method,
-    headers: {
-      ...req.headers,
-      host: `127.0.0.1:${FASTAPI_PORT}`,
-      'cf-access-jwt-assertion': req.headers['cf-access-jwt-assertion'],
-    },
-  };
-
-  const proxyReq = http.request(options, (proxyRes) => {
-    res.writeHead(proxyRes.statusCode || 500, proxyRes.headers);
-    proxyRes.pipe(res);
-  });
-
-  proxyReq.on('error', (err) => {
-    console.error('[Proxy Error]', err.message);
-    if (!res.headersSent) {
-      res.status(502).json({
-        error: 'FastAPI Backend Not Ready',
-        message: 'The Python 3.12 backend is currently initializing. Please try again in 2 seconds.',
-      });
-    }
-  });
-
-  req.pipe(proxyReq);
-});
+// Proxy /api/* to FastAPI backend; Access is mandatory in production.
+app.use(
+  '/api',
+  createApiProxyMiddleware(FASTAPI_PORT, IS_PRODUCTION),
+);
 
 async function startServer() {
-  const isProd = process.env.NODE_ENV === 'production';
-
-  if (!isProd) {
+  if (!IS_PRODUCTION) {
     // Vite middleware for development
     const { createServer } = await import('vite');
     const vite = await createServer({
