@@ -102,6 +102,17 @@ export default function App() {
     loadHealth();
   }, []);
 
+  useEffect(() => {
+    const closeDialogs = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setGuideModalOpen(false);
+        setHealthModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', closeDialogs);
+    return () => window.removeEventListener('keydown', closeDialogs);
+  }, []);
+
   // Cleanup polling on unmount
   useEffect(() => {
     return () => {
@@ -492,7 +503,7 @@ export default function App() {
             <span className="text-neutral-400">/</span>
             <span>ZERO-COST CONTAINER PLATFORM</span>
           </div>
-          <div className="flex items-center gap-4 text-neutral-600 font-medium">
+          <div className="flex flex-wrap justify-center items-center gap-2 text-neutral-600 font-medium">
             <span>PYTHON 3.12</span>
             <span className="text-neutral-300">·</span>
             <span>OLLAMA QWEN2.5-CODER</span>

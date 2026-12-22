@@ -5,10 +5,12 @@ Zero-Cost local LLM client using Ollama's HTTP API (CPU-optimized, sequential ex
 
 import asyncio
 
-_inference = asyncio.Lock()
 from typing import Any
 import httpx
 from backend.app.core.config import OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_REQUEST_TIMEOUT
+
+
+_inference = asyncio.Lock()
 
 
 async def check_ollama_status() -> dict[str, Any]:

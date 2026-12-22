@@ -13,6 +13,7 @@ from typing import Dict, Any
 from backend.app.core.config import (
     DEMO_BUILDS_ENABLED,
     DEMO_MODE,
+    REQUIRE_CLOUDFLARE_ACCESS,
     ISOLATED_BUILD_ENVIRONMENT_READY,
     is_demo_build_kill_switch_active,
 )
@@ -35,6 +36,8 @@ def get_build_rejection_reason(simulate_build: bool = False) -> str | None:
         return "Docker builds are disabled in demo mode."
     if DEMO_MODE and not ISOLATED_BUILD_ENVIRONMENT_READY:
         return "Demo builds require a verified isolated build environment."
+    if REQUIRE_CLOUDFLARE_ACCESS:
+        return "Hosted build checks are disabled."
     if not simulate_build and not ISOLATED_BUILD_ENVIRONMENT_READY:
         return "Actual Docker builds are disabled until build isolation is verified."
     return None

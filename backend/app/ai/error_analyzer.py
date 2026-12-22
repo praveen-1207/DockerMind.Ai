@@ -45,6 +45,9 @@ async def analyze_build_error(dockerfile: str, log_lines: list[str], session_id:
             fields = ("error_summary", "root_cause", "explanation", "original_snippet", "replacement_snippet")
             if (isinstance(parsed, dict) and parsed.get("affected_file") == "Dockerfile"
                     and all(isinstance(parsed.get(k), str) and 0 < len(parsed[k].strip()) <= 2048 for k in fields)
+                    and parsed["original_snippet"] in dockerfile[:4000]
+                    and parsed["original_snippet"] != parsed["replacement_snippet"]
+                    and "\x00" not in parsed["replacement_snippet"]
                     and dockerfile.count(parsed["original_snippet"]) == 1):
                 parsed["suggested_fix"] = parsed["explanation"]
                 parsed["engine"] = "Local Ollama suggestion"

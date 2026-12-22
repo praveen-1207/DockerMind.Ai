@@ -3,8 +3,12 @@ DockMind AI - FastAPI Application Entry Point
 Strictly Zero-Cost Docker Optimization Platform
 """
 
-import sys
 import asyncio
+import logging
+import os
+import sys
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
@@ -13,7 +17,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.app.api.routes import repository, analysis, configuration, security, build, report, health
-from backend.app.core.config import REQUIRE_CLOUDFLARE_ACCESS
+from backend.app.core.config import MAX_REPO_SIZE_MB, REQUIRE_CLOUDFLARE_ACCESS
 from backend.app.core.demo_access import (
     AccessVerificationUnavailable,
     InvalidAccessAssertion,
@@ -31,11 +35,16 @@ class BodyLimit:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        remaining = (51 if scope["path"] == "/api/project/upload" else 1) * 1024**2
+        deadline = asyncio.get_running_loop().time() + 45
+        remaining = (MAX_REPO_SIZE_MB + 1 if scope["path"] == "/api/project/upload" else 1) * 1024**2
 
         async def limited():
             nonlocal remaining
-            message = await receive()
+            try:
+                async with asyncio.timeout_at(deadline):
+                    message = await receive()
+            except TimeoutError as exc:
+                raise HTTPException(408, "Upload deadline exceeded.") from exc
             remaining -= len(message.get("body", b""))
             if remaining < 0:
                 raise HTTPException(413, "Request too large.")
@@ -44,7 +53,28 @@ class BodyLimit:
         await self.app(scope, limited, send)
 
 
+async def reap_idle_projects():
+    while True:
+        await asyncio.sleep(300)
+        try:
+            await run_in_threadpool(expire_workspaces)
+        except OSError:
+            logging.warning("Temporary workspace cleanup failed")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    task = asyncio.create_task(reap_idle_projects())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
 app = FastAPI(
+    lifespan=lifespan,
     docs_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/docs",
     redoc_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/redoc",
     openapi_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/openapi.json",
@@ -56,7 +86,14 @@ app = FastAPI(
 # The browser uses the same-origin Express proxy; direct local development is
 # limited to the known frontend origins.
 app.add_middleware(BodyLimit)
-imports = asyncio.Semaphore(2)
+imports = asyncio.Semaphore(1)
+work = asyncio.Semaphore(2 if REQUIRE_CLOUDFLARE_ACCESS else 6)
+
+
+@app.exception_handler(OSError)
+async def workspace_unavailable(request, exc):
+    logging.warning("Workspace operation failed (errno=%s)", exc.errno)
+    return JSONResponse({"detail": "Temporary storage unavailable."}, 503)
 
 
 @app.exception_handler(UnknownSession)
@@ -71,7 +108,9 @@ async def invalid_request(request, exc):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[] if REQUIRE_CLOUDFLARE_ACCESS else [
+        f"http://{host}:{os.environ.get('PORT', '3000')}" for host in ("localhost", "127.0.0.1")
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -82,13 +121,13 @@ app.add_middleware(
 async def require_cloudflare_access(request, call_next):
     if not REQUIRE_CLOUDFLARE_ACCESS and request.method == "POST":
         origin = request.headers.get("origin")
-        if origin and origin not in {"http://localhost:3000", "http://127.0.0.1:3000",
+        port = os.environ.get("PORT", "3000")
+        if origin and origin not in {f"http://localhost:{port}", f"http://127.0.0.1:{port}",
                                      "http://localhost:8001", "http://127.0.0.1:8001"}:
             return JSONResponse({"detail": "Untrusted local origin."}, 403)
-    if REQUIRE_CLOUDFLARE_ACCESS and (
-        request.url.path == "/api" or request.url.path.startswith("/api/")
-    ):
-        assertion = request.headers.get("cf-access-jwt-assertion")
+    if REQUIRE_CLOUDFLARE_ACCESS and request.scope["path"] != "/":
+        assertions = request.headers.getlist("cf-access-jwt-assertion")
+        assertion = assertions[0] if len(assertions) == 1 else None
         if not assertion:
             return JSONResponse(
                 status_code=401,
@@ -107,11 +146,20 @@ async def require_cloudflare_access(request, call_next):
                 status_code=503,
                 content={"detail": "Cloudflare Access verification is unavailable."},
             )
-    if request.url.path.rstrip("/") in {"/api/project/upload", "/api/repository/verify"}:
+    if request.scope["path"] == "/":
+        return await call_next(request)
+    if work.locked():
+        return JSONResponse({"detail": "Service busy. Retry shortly."}, 429)
+    async with work:
+        return await dispatch_request(request, call_next)
+
+
+async def dispatch_request(request, call_next):
+    if request.scope["path"].rstrip("/") in {"/api/project/upload", "/api/repository/verify"}:
         if imports.locked():
             return JSONResponse({"detail": "Import busy. Retry shortly."}, 429)
         async with imports:
-            if await run_in_threadpool(expire_workspaces) >= 8:
+            if await run_in_threadpool(expire_workspaces) >= (4 if REQUIRE_CLOUDFLARE_ACCESS else 8):
                 return JSONResponse({"detail": "Temporary workspace capacity reached."}, 503)
             response = await call_next(request)
     else:

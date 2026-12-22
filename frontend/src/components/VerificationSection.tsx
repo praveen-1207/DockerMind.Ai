@@ -88,10 +88,10 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({
               <span>Security Perimeter</span>
             </div>
             <div className="text-sm font-mono font-bold text-black">
-              No SSRF / Path Traversal
+              Import checks passed
             </div>
             <div className="text-[11px] font-mono text-neutral-500">
-              Private subnets & Zip bombs blocked
+              Path and size checks applied
             </div>
           </div>
 
@@ -117,7 +117,7 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({
               {data.size_kb > 0 ? `${data.size_kb.toLocaleString()} KB` : 'Local Workspace'}
             </div>
             <div className="text-[11px] font-mono text-neutral-500 tabular-nums">
-              {data.stars > 0 ? `${data.stars.toLocaleString()} GitHub stars` : 'Clean archive payload'}
+              {data.stars > 0 ? `${data.stars.toLocaleString()} GitHub stars` : 'Snapshot available'}
             </div>
           </div>
         </div>

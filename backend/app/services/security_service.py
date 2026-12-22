@@ -48,6 +48,10 @@ def audit_session_security(session_id: str, dockerfile_text: str = "", dockerign
     issues: list[SecurityAuditIssue] = []
 
     # Read from workspace if not provided
+    for name in ("Dockerfile", ".dockerignore"):
+        path = project_dir / name
+        if path.is_file() and path.stat().st_size > 65536:
+            raise ValueError("File exceeds inspection limit.")
     if not dockerfile_text and (project_dir / "Dockerfile").is_file():
         dockerfile_text = (project_dir / "Dockerfile").read_text(encoding="utf-8", errors="ignore")
     if not dockerignore_text and (project_dir / ".dockerignore").is_file():

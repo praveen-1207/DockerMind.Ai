@@ -29,6 +29,16 @@ def validate_and_extract_zip(zip_path: Path, target_dir: Path) -> tuple[bool, in
     try:
         if zip_path.stat().st_size > limit:
             return False, 0, 0, "Archive exceeds upload limit."
+        # Bound central-directory records before ZipFile allocates a ZipInfo per entry.
+        count = 0
+        tail = b""
+        with zip_path.open("rb") as source:
+            while chunk := source.read(65536):
+                block = tail + chunk
+                count += block.count(b"PK\x01\x02")
+                if count > MAX_EXTRACTED_FILES:
+                    return False, 0, 0, "Too many archive entries."
+                tail = block[-3:]
         with zipfile.ZipFile(zip_path) as archive:
             members = archive.infolist()
             if len(members) > MAX_EXTRACTED_FILES:
@@ -47,6 +57,8 @@ def validate_and_extract_zip(zip_path: Path, target_dir: Path) -> tuple[bool, in
                         or item.flag_bits & 1 or name.casefold() in seen
                         or item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
                     return False, 0, 0, "Unsupported archive entry or unsafe path."
+                if name.casefold().endswith((".zip", ".zipx", ".7z", ".rar", ".tar", ".tgz", ".tar.gz")):
+                    return False, 0, 0, "Nested archives are unsupported."
                 seen.add(name.casefold())
                 total += item.file_size
                 if total > limit or item.file_size > MAX_FILE_SIZE_BYTES:
@@ -63,6 +75,10 @@ def validate_and_extract_zip(zip_path: Path, target_dir: Path) -> tuple[bool, in
                     return False, 0, 0, "Unsafe archive path."
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(item) as src, dest.open("xb") as out:
+                    first = src.read(65536)
+                    if first.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+                        return False, 0, 0, "Embedded ZIP archives are unsupported."
+                    out.write(first)
                     shutil.copyfileobj(src, out, 65536)
                     if out.tell() != item.file_size:
                         raise zipfile.BadZipFile()

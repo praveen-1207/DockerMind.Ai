@@ -4,6 +4,7 @@ Manages temporary session workspaces, structure generation, and file cleanup.
 """
 
 import logging
+import threading
 import re
 import time
 from contextvars import ContextVar
@@ -28,14 +29,23 @@ def owner_key() -> str:
     return sha256(principal.get().encode()).hexdigest()
 
 
+_reaper_lock = threading.Lock()
+
+
 def expire_workspaces() -> int:
+    with _reaper_lock:
+        return _scan_workspaces()
+
+
+def _scan_workspaces() -> int:
     """Only reap marked app workspaces. Leave unrelated and legacy folders alone."""
     count = 0
     for folder in WORKSPACE_BASE_DIR.iterdir():
         if not re.fullmatch("[a-f0-9]{32}", folder.name) or folder.is_symlink():
             continue
         marker = folder / ".dockmind-owner"
-        if marker.is_file() and not marker.is_symlink():
+        if (marker.is_file() and not marker.is_symlink() and marker.stat().st_size == 64
+                and re.fullmatch(b"[a-f0-9]{64}", marker.read_bytes())):
             count += 1
             if marker.stat().st_mtime < time.time() - 3600:
                 remove_path(folder)
@@ -49,7 +59,11 @@ def create_session() -> tuple[str, Path]:
     session_dir = WORKSPACE_BASE_DIR / session_id
 
     session_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
-    (session_dir / ".dockmind-owner").write_text(owner_key(), encoding="ascii")
+    try:
+        (session_dir / ".dockmind-owner").write_text(owner_key(), encoding="ascii")
+    except OSError:
+        remove_path(session_dir)
+        raise
 
     return session_id, session_dir
 
@@ -62,6 +76,8 @@ def get_session_dir(session_id: str) -> Path:
     marker = folder / ".dockmind-owner"
     if (folder.is_symlink() or marker.is_symlink() or not marker.is_file()
             or marker.read_text(encoding="ascii") != owner_key()):
+        raise UnknownSession()
+    if marker.stat().st_mtime < time.time() - 3600:
         raise UnknownSession()
     marker.touch()
     return folder

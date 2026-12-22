@@ -51,7 +51,7 @@ class CloudflareAccessVerifier:
 
         try:
             header = jwt.get_unverified_header(token)
-        except jwt.PyJWTError as exc:
+        except (jwt.PyJWTError, TypeError, ValueError, OverflowError) as exc:
             raise InvalidAccessAssertion("Invalid Access assertion.") from exc
 
         key_id = header.get("kid")
@@ -69,7 +69,7 @@ class CloudflareAccessVerifier:
                 options={"require": ["iss", "aud", "exp"]},
                 leeway=0,
             )
-        except jwt.PyJWTError as exc:
+        except (jwt.PyJWTError, TypeError, ValueError, OverflowError) as exc:
             raise InvalidAccessAssertion("Invalid Access assertion.") from exc
 
         audiences = claims.get("aud")

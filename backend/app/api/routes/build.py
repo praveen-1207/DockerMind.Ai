@@ -78,6 +78,8 @@ async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
 
     project_dir = get_project_dir(req.session_id)
     dockerfile_path = project_dir / "Dockerfile"
+    if dockerfile_path.is_file() and dockerfile_path.stat().st_size > 65536:
+        raise HTTPException(413, "Dockerfile exceeds repair limit.")
     dockerfile_content = dockerfile_path.read_text(encoding="utf-8") if dockerfile_path.is_file() else ""
 
     cached = record.get("suggestion")
@@ -86,8 +88,14 @@ async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
     elif req.apply_fix:
         raise HTTPException(409, "Review a fresh suggestion before applying.")
     else:
-        analysis_res = await analyze_build_error(dockerfile_content, status.log_lines, req.session_id)
-        record["suggestion"] = (dockerfile_content, analysis_res)
+        if record.get("diagnosing"):
+            raise HTTPException(409, "Diagnosis already in progress.")
+        record["diagnosing"] = True
+        try:
+            analysis_res = await analyze_build_error(dockerfile_content, status.log_lines, req.session_id)
+            record["suggestion"] = (dockerfile_content, analysis_res)
+        finally:
+            record.pop("diagnosing", None)
 
     applied = False
     diff = ""

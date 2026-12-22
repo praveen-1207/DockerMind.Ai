@@ -63,6 +63,14 @@ class Workflow(unittest.TestCase):
             self.assertIn("DOCKER_REPORT.md", zipfile.ZipFile(io.BytesIO(bundle.content)).namelist())
             docker.assert_not_called()
 
+    def test_archive_entry_limit(self):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as z:
+            for number in range(501):
+                z.writestr(str(number), "")
+        self.assertEqual(self.upload(out.getvalue()).status_code, 400)
+        self.assertFalse(list(self.root.iterdir()))
+
     def test_invalid_archives_cleanup(self):
         link = zipfile.ZipInfo("link")
         link.external_attr = stat.S_IFLNK << 16

@@ -20,7 +20,7 @@ export const EngineStatusModal: React.FC<EngineStatusModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-label="Engine status" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-fade-in">
       <div className="relative w-full max-w-2xl bg-white border border-black/15 rounded-2xl shadow-2xl p-6 sm:p-8 text-neutral-900 max-h-[90vh] overflow-y-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-black/10">

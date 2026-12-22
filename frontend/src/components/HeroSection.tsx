@@ -186,7 +186,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   {selectedFile ? selectedFile.name : 'Click to select or drag and drop .ZIP file'}
                 </div>
                 <div className="text-xs font-mono text-neutral-500 mt-1">
-                  Automatic Zip Slip defense (Max 50MB · Up to 500 files)
+                  Up to 500 entries. Hosted limit 10 MiB, local limit 50 MiB.
                 </div>
               </div>
             </div>

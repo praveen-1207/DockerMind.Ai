@@ -22,28 +22,16 @@ async function apiFetch(path: string, options: RequestInit = {}) {
 
 export const SAMPLE_PROJECTS = [
   {
-    name: 'FastAPI Microservice',
-    url: 'https://github.com/tiangolo/fastapi',
-    type: 'Python 3.12 / FastAPI',
-    badge: 'Python',
+    name: 'Hello World',
+    url: 'https://github.com/octocat/Hello-World',
+    type: 'Repository inspection',
+    badge: 'Sample',
   },
   {
-    name: 'Flask REST API',
-    url: 'https://github.com/pallets/flask',
-    type: 'Python 3.12 / Flask',
-    badge: 'Python',
-  },
-  {
-    name: 'Express Web API',
+    name: 'Express',
     url: 'https://github.com/expressjs/express',
-    type: 'Node.js / Express',
+    type: 'JavaScript library',
     badge: 'JavaScript',
-  },
-  {
-    name: 'Vite React Template',
-    url: 'https://github.com/vitejs/vite',
-    type: 'TypeScript / Vite',
-    badge: 'TypeScript',
   },
 ];
 

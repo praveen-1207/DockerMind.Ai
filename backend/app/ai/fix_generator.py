@@ -44,6 +44,8 @@ def apply_surgical_fix(
         if current.count(original_snippet) != 1 or not replacement_snippet.strip():
             return False, "", "Expected one exact match."
         updated = current.replace(original_snippet, replacement_snippet, 1)
+        if updated == current or len(updated.encode("utf-8")) > 65536 or "\x00" in updated:
+            return False, "", "Invalid or oversized edit."
         diff = generate_diff(current, updated, target_file)
         backup = get_session_dir(session_id) / "Dockerfile.bak"
         backup.write_text(current, encoding="utf-8")

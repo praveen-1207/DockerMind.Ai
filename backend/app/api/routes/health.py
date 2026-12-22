@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from backend.app.schemas.health import HealthStatus
 from backend.app.ai.ollama_client import check_ollama_status
 from backend.app.services.docker_build_service import is_docker_available, get_build_rejection_reason
-from backend.app.core.config import OLLAMA_MODEL
+from backend.app.core.config import OLLAMA_MODEL, REQUIRE_CLOUDFLARE_ACCESS
 
 
 router = APIRouter(prefix="/api", tags=["Health"])
@@ -21,8 +21,13 @@ async def check_health():
     py_version = sys.version.split()[0]
     py_compatible = sys.version_info[:2] == (3, 12)
 
-    ollama_info = await check_ollama_status()
-    docker_running = await asyncio.to_thread(is_docker_available)
+    if REQUIRE_CLOUDFLARE_ACCESS:
+        # Hosted diagnostics must not launch subprocesses or probe local services.
+        ollama_info = {"running": False, "target_model_installed": False}
+        docker_running = False
+    else:
+        ollama_info = await check_ollama_status()
+        docker_running = await asyncio.to_thread(is_docker_available)
     git_avail = shutil.which("git") is not None
 
     # Memory check (Linux standard or fallback)

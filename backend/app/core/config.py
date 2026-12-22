@@ -22,7 +22,12 @@ WORKSPACE_BASE_DIR = (
     if workspace_dir
     else Path(tempfile.gettempdir()) / "dockmind_workspaces"
 )
-WORKSPACE_BASE_DIR.mkdir(parents=True, exist_ok=True)
+if WORKSPACE_BASE_DIR.is_symlink():
+    raise RuntimeError("Workspace root must be a private directory.")
+WORKSPACE_BASE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+if os.name == "posix" and (WORKSPACE_BASE_DIR.stat().st_uid != os.getuid()
+                           or WORKSPACE_BASE_DIR.stat().st_mode & 0o022):
+    raise RuntimeError("Workspace must be owned by the service and private to it.")
 
 # Hardware & Resource Limits
 MAX_REPO_SIZE_MB = 50
@@ -52,6 +57,16 @@ REQUIRE_CLOUDFLARE_ACCESS = (
 )
 DEMO_BUILDS_ENABLED = _read_bool_env("DEMO_BUILDS_ENABLED", False)
 ISOLATED_BUILD_ENVIRONMENT_READY = False
+
+# Render sets RENDER=true for hosted services. Missing Blueprint settings must fail closed.
+if os.environ.get("RENDER", "").casefold() == "true" and not DEMO_MODE:
+    raise RuntimeError("Render requires DEMO_MODE=true and Cloudflare Access.")
+if REQUIRE_CLOUDFLARE_ACCESS and DEMO_BUILDS_ENABLED:
+    raise RuntimeError("Hosted deployments require DEMO_BUILDS_ENABLED=false.")
+if REQUIRE_CLOUDFLARE_ACCESS:
+    MAX_REPO_SIZE_MB = 10
+    MAX_FILE_SIZE_BYTES = 1024 * 1024
+
 
 CLOUDFLARE_ACCESS_TEAM_DOMAIN = os.environ.get(
     "CLOUDFLARE_ACCESS_TEAM_DOMAIN", ""

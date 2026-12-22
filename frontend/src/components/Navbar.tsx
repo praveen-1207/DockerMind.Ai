@@ -14,8 +14,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenHelpModal,
 }) => {
   return (
-    <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-black/10 px-6 py-3.5 transition-all">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-8">
+    <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-black/10 px-3 sm:px-6 py-3.5 transition-all">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 lg:gap-8">
         {/* Zone 1: Brand Wordmark (Nothing Phone White Edition) */}
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-neutral-100 border border-black/15 flex items-center justify-center relative overflow-hidden shadow-xs">
@@ -32,8 +32,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Zone 2: Navigation Links (Pure monochrome typography) */}
-        <nav className="hidden md:flex items-center gap-8 text-xs font-mono text-neutral-500 uppercase tracking-wider">
-          <span className="text-neutral-400">SYSTEM: READY</span>
+        <nav className="hidden lg:flex items-center gap-8 text-xs font-mono text-neutral-500 uppercase tracking-wider">
+          <span className="text-neutral-400">{health ? 'API ONLINE' : 'API UNCONFIRMED'}</span>
           <span className="text-neutral-300">/</span>
           <button
             onClick={onOpenHelpModal}
@@ -52,18 +52,21 @@ export const Navbar: React.FC<NavbarProps> = ({
             title="Inspect Local Python 3.12 and Ollama Engine Status"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[#D71920] animate-pulse" />
-            <span className="text-black font-bold">PY 3.12</span>
-            <span className="text-neutral-400">·</span>
+            <span className="hidden sm:inline text-black font-bold">PY 3.12</span>
+            <span className="hidden sm:inline text-neutral-400">·</span>
             <span className="text-neutral-600 group-hover:text-black font-medium">
               {health?.ollama_running ? 'Ollama' : 'Local AI'}
             </span>
           </button>
 
+          <button aria-label="Setup guide" onClick={onOpenHelpModal} className="lg:hidden">
+            <HelpCircle className="w-4 h-4" />
+          </button>
           <a
             href="https://github.com/praveen-1207/DockerMind.Ai"
             target="_blank"
             rel="noreferrer"
-            className="p-2 rounded-lg text-neutral-500 hover:text-black hover:bg-neutral-100 border border-transparent hover:border-black/10 transition-colors"
+            className="hidden sm:block p-2 rounded-lg text-neutral-500 hover:text-black hover:bg-neutral-100 border border-transparent hover:border-black/10 transition-colors"
             title="GitHub"
           >
             <Github className="w-4 h-4" />

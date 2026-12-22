@@ -1,14 +1,23 @@
-# DockMind architecture
+# Architecture and hosting decision
 
-The repository is organized into a React/Vite frontend and a FastAPI backend.
+React App state controls the single-page workflow. Hero and Verification collect inputs. Analysis shows dependencies, ports and project structure. Configuration displays generated files through CodeViewer and builds a client ZIP. SecurityAudit exports JSON. Build and LiveTerminal show the optional local check. AutoFix previews failed-check suggestions. FinalReport displays the local summary. ProgressTracker, Navbar and the guide and engine dialogs provide navigation.
 
-- `frontend/src` contains the existing single-page workflow, UI components, API client, and TypeScript types.
-- `frontend/server.ts` runs the existing Express/Vite development server, proxies `/api/*`, and starts FastAPI.
-- `backend/app/api/routes` defines the HTTP interface. Route paths and response schemas are unchanged.
-- `backend/app/core/config.py` contains backend settings.
-- `backend/app/schemas` groups API contracts by responsibility. `project.py` remains as a compatibility re-export module.
-- `backend/app/services`, `analyzers`, and `ai` keep their existing responsibilities.
+The browser uses relative /api paths. Express forwards to managed Uvicorn locally. Vercel rewrites target Render in hosted mode. FastAPI verifies Access, limits request bodies and binds sessions to the authenticated email. GitHub metadata and archive requests use fixed hosts without redirects or checkout. Uploads and snapshots share one extractor. No project code runs.
 
-The root `package.json` forwards the familiar npm commands to the frontend package. During development, the browser continues to use port 3000 and the API remains on port 8001. The frontend server runs with the repository root as the Python working directory, preserving the `backend.app.main:app` import and root-level `.venv`.
+Python and Node analyzers read files. Templates write to the working copy. A failed local check can send a bounded Dockerfile and log excerpt to loopback Ollama. A reviewed patch can replace one exact Dockerfile match. The model never contributes security scores.
 
-The application uses local filesystem workspaces, in-memory build state, the host Docker CLI, and an Ollama HTTP service. Deployment topology must preserve access to those resources; this folder migration does not change or externalize them.
+## Storage
+
+A reaper checks marked workspaces every five minutes and on import. Legacy unmarked folders are left alone. Only use a dedicated directory. One import runs at a time. Admission checks four active workspaces in hosted mode and eight locally. The quota is process-local. Hosted API handlers have two work slots. Liveness uses a separate path. Check records are pruned on later checks. Run one worker and one instance.
+
+## Hosting alternatives
+
+| Design | Decision |
+| --- | --- |
+| Vercel and Render | Recommended for an invited demo. No GPU or host daemon needed. Requires Access, a custom hostname and hosted testing. |
+| Combined Express and Python | Convenient on a trusted workstation. A hosted version would need supervision and an authenticated proxy. |
+| Hosted UI plus local agent | Could keep code local but requires pairing, origin checks and explicit consent. No agent exists. |
+| Self-hosted Docker worker | Requires disposable isolated workers, restricted network and privileges, quotas and reliable destruction. Direct host daemon access would endanger the host. |
+| Hosted API with laptop Ollama | No private bridge exists. Avoid exposing Ollama. Use the full local app for private inference. |
+
+The generated Dockerfiles target user projects. Native hosting requires no app Dockerfile or socket mount.
