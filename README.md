@@ -1,5 +1,7 @@
 # DockerMind.AI
 
+[Private staging runbook](docs/staging.md) includes the release allowlist, Cloudflare setup, Render and Vercel settings, live acceptance tests and rollback. Run `python -m scripts.check_deployment --fixtures` in the project environment for disposable browser inputs.
+
 Analyze a public GitHub snapshot or ZIP, detect frameworks and dependencies, generate draft Docker files and export static security findings. Audit the original root Dockerfile **before** generating a replacement in the temporary workspace.
 
 **No image is built or run.** The local report checks for a FROM declaration and summarizes static findings. It cannot establish build success, runtime security, package safety or CIS compliance.
