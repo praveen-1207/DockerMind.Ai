@@ -98,6 +98,17 @@ def generate_dockerfile_node(
 ) -> tuple[str, list[str]]:
     notes = []
 
+    if not use_multistage and any(label in framework for label in ("Vite", "React", "Next.js")):
+        notes.append("Single stage keeps build tools. Check your build and start scripts.")
+        command = "npm start" if "Next.js" in framework else f"npm run preview -- --host 0.0.0.0 --port {port}"
+        lines = [f"FROM {base_image}", "WORKDIR /app", "COPY . .",
+                 "RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi",
+                 "RUN npm run build", f"ENV PORT={port}"]
+        if non_root:
+            lines.append("USER node")
+        lines.extend([f"EXPOSE {port}", "CMD " + json.dumps(["sh", "-c", command])])
+        return "\n".join(lines), notes
+
     if "React" in framework or "Vite" in framework:
         notes.append("Multi-stage build: Stage 1 builds static assets on Node; Stage 2 serves via high-performance Nginx Alpine.")
         dockerfile = f"""# Stage 1: Build static assets
@@ -306,6 +317,11 @@ CMD {json.dumps(["sh", "-c", startup_cmd])}
 """
         notes = ["Generic single-stage Dockerfile generated."]
 
+    if language in ("JavaScript", "TypeScript") and "CMD [" in dockerfile:
+        if 'CMD ["npm", "start"]' in dockerfile:
+            dockerfile = dockerfile.replace('CMD ["npm", "start"]', "CMD " + json.dumps(["sh", "-c", startup_cmd]))
+        if pkg_manager != "npm":
+            notes.append("This template uses npm. Adapt package installation for your lockfile before building.")
     if "FROM nginxinc/nginx-unprivileged:" in dockerfile:
         port = 8080
         base_image = "nginxinc/nginx-unprivileged:alpine"
@@ -320,6 +336,9 @@ CMD {json.dumps(["sh", "-c", startup_cmd])}
     # Write files into session repo directory for immediate build or editing
     project_dir = get_project_dir(req.session_id)
     if project_dir.exists():
+        session_dir = get_session_dir(req.session_id)
+        (session_dir / "report.md").unlink(missing_ok=True)
+        (session_dir / "generated-compose").write_text("yes" if docker_compose else "no", encoding="ascii")
         (project_dir / "Dockerfile").write_text(dockerfile, encoding="utf-8")
         (project_dir / ".dockerignore").write_text(dockerignore, encoding="utf-8")
         if docker_compose:

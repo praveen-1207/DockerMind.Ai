@@ -42,7 +42,7 @@ export const AutoFixSection: React.FC<AutoFixSectionProps> = ({
         <button
           type="button"
           onClick={onApplyFix}
-          disabled={loading || (fixData.remaining_attempts <= 0 && !fixData.applied)}
+          disabled={loading || fixData.applied || !fixData.original_snippet || !fixData.replacement_snippet || fixData.remaining_attempts <= 0}
           className="px-6 py-2.5 rounded-xl bg-[#D71920] hover:bg-[#b8141a] text-white text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_20px_rgba(215,25,32,0.25)] transition-all cursor-pointer disabled:opacity-50"
         >
           {loading ? (

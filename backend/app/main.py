@@ -80,6 +80,11 @@ app.add_middleware(
 
 @app.middleware("http")
 async def require_cloudflare_access(request, call_next):
+    if not REQUIRE_CLOUDFLARE_ACCESS and request.method == "POST":
+        origin = request.headers.get("origin")
+        if origin and origin not in {"http://localhost:3000", "http://127.0.0.1:3000",
+                                     "http://localhost:8001", "http://127.0.0.1:8001"}:
+            return JSONResponse({"detail": "Untrusted local origin."}, 403)
     if REQUIRE_CLOUDFLARE_ACCESS and (
         request.url.path == "/api" or request.url.path.startswith("/api/")
     ):

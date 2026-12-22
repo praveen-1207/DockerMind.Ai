@@ -27,6 +27,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
   const [nonRoot, setNonRoot] = useState(true);
   const [includeCompose, setIncludeCompose] = useState(true);
   const [zipping, setZipping] = useState(false);
+  const [zipError, setZipError] = useState('');
   if (!config) return null;
 
   const files = [
@@ -40,6 +41,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
 
   const handleDownloadZip = async () => {
     try {
+      setZipError('');
       setZipping(true);
       const zip = new JSZip();
       files.forEach((file) => {
@@ -55,7 +57,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err) {
-      console.error('Error generating client zip:', err);
+      setZipError('Archive creation failed. Download files individually.');
     } finally {
       setZipping(false);
     }
@@ -123,6 +125,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
         </div>
       </div>
 
+      {zipError && <p role="alert">{zipError}</p>}
       {/* Main Glass Card */}
       <div className="nothing-card rounded-2xl p-6 sm:p-8 space-y-6">
         {/* Toggle Bar */}
@@ -131,7 +134,8 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
             <label className="flex items-center gap-2.5 text-neutral-800 hover:text-black cursor-pointer select-none font-medium">
               <input
                 type="checkbox"
-                checked={useMultistage}
+                disabled={!config.dockerfile.includes('npm run build')}
+                checked={useMultistage && config.dockerfile.includes('npm run build')}
                 onChange={(e) => setUseMultistage(e.target.checked)}
                 className="rounded border-black/20 text-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
               />

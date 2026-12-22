@@ -59,6 +59,8 @@ class Workflow(unittest.TestCase):
             self.assertEqual(logs["status"], "success")
             self.assertNotIn(str(self.root), str(logs))
             self.assertIn("No image", self.client.get(f"/api/report/{build}").json()["markdown_summary"])
+            bundle = self.client.get(f"/api/report/{session}/download-zip")
+            self.assertIn("DOCKER_REPORT.md", zipfile.ZipFile(io.BytesIO(bundle.content)).namelist())
             docker.assert_not_called()
 
     def test_invalid_archives_cleanup(self):
@@ -87,6 +89,10 @@ class Workflow(unittest.TestCase):
         self.assertFalse(folder.exists())
         for value in ["..", "", "../" + sid, sid]:
             self.assertEqual(self.client.post("/api/project/analyze", json={"session_id": value}).status_code, 404)
+
+    def test_local_origin(self):
+        response = self.client.post("/api/project/upload", headers={"Origin": "https://example.org"})
+        self.assertEqual(response.status_code, 403)
 
     def test_invalid_repository(self):
         for url in ["file:///local", "http://github.com/a/b", "https://localhost/a/b",

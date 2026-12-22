@@ -45,6 +45,7 @@ export const ProgressTracker: React.FC<ProgressTrackerProps> = ({
 
   const getStageIndex = (stage: WorkflowStage) => {
     if (stage === 'fixing') return 5;
+    if (stage === 'reported') return 6;
     return stageOrder.indexOf(stage);
   };
 

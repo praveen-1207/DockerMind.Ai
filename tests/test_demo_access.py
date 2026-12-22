@@ -108,7 +108,7 @@ class CloudflareAccessVerifierTests(unittest.TestCase):
                 "exp": int(time.time()) + 60,
                 "email": "invited@example.com",
             },
-            "not-a-signing-key",
+            "test-only-invalid-algorithm-key-" * 2,
             algorithm="HS256",
             headers={"kid": "test-key"},
         )

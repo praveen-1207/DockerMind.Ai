@@ -14,7 +14,7 @@ def analyze_node_project(project_dir: Path, framework: str) -> dict:
     entry_point = "package.json"
     startup_cmd = "npm start"
     env_vars: set[str] = set()
-    recommended_base = "node:20-alpine"
+    recommended_base = "node:22-alpine"
 
     if pkg_file.is_file():
         try:
