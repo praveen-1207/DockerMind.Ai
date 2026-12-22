@@ -11,10 +11,10 @@ router = APIRouter(prefix="/api", tags=["Analysis"])
 
 
 @router.post("/project/analyze", response_model=ProjectAnalysisResponse)
-async def analyze_project(req: AnalysisRequest):
+def analyze_project(req: AnalysisRequest):
     try:
         return analyze_session_project(session_id=req.session_id)
     except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail="Unknown or expired project.")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+        raise HTTPException(status_code=500, detail="Unable to process project.") from e

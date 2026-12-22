@@ -26,7 +26,7 @@ def generate_final_report(
     container_name = f"{project_name.lower().replace(' ', '-')}-app"
 
     build_cmd = f"docker build -t {image_name} ."
-    run_cmd = f"docker run -d -p {port}:{port} --name {container_name} {image_name}"
+    run_cmd = f"docker run -d -p 127.0.0.1:{port}:{port} --name {container_name} {image_name}"
 
     generated_files = []
     if (project_dir / "Dockerfile").is_file():
@@ -42,8 +42,8 @@ def generate_final_report(
 **Project Name:** {project_name}  
 **Technology Stack:** {language} ({framework})  
 **Container Image:** `{image_name}`  
-**Build Status:** {build_status.upper()}  
-**Build Duration:** {build_duration:.2f} seconds  
+**Static check only. No image built or run. Result** {build_status.upper()}  
+**Check duration** {build_duration:.2f} seconds  
 **Exposed Port:** `{port}`  
 
 ---
@@ -99,6 +99,8 @@ docker logs -f {container_name}
 def create_docker_bundle_zip(session_id: str) -> bytes:
     """Creates a zip byte stream containing all Docker configurations and report."""
     project_dir = get_project_dir(session_id)
+    if not (project_dir / "Dockerfile").is_file():
+        raise FileNotFoundError()
     buffer = io.BytesIO()
 
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:

@@ -5,6 +5,7 @@ export interface HealthStatus {
   ollama_model_available: boolean;
   ollama_model: string;
   docker_running: boolean;
+  static_check_available: boolean;
   git_available: boolean;
   cpu_arch: string;
   total_memory_mb: number;

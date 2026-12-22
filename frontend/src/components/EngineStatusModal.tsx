@@ -87,7 +87,7 @@ export const EngineStatusModal: React.FC<EngineStatusModalProps> = ({
               </div>
               <div className="text-[11px] text-neutral-600 mt-1 font-medium">
                 {health?.ollama_running
-                  ? 'Ollama online. CPU inference active.'
+                  ? health.ollama_model_available ? 'Model available locally.' : 'Model missing. Static analysis available.'
                   : 'Dual Engine: Using static rules fallback. Run "ollama serve".'}
               </div>
             </div>
@@ -105,8 +105,8 @@ export const EngineStatusModal: React.FC<EngineStatusModalProps> = ({
               </div>
               <div className="text-[11px] text-neutral-600 mt-1 font-medium">
                 {health?.docker_running
-                  ? 'Local container builds enabled.'
-                  : 'Syntax & layer verification active.'}
+                  ? 'Engine detected. Execution remains disabled.'
+                  : 'Docker offline. Static analysis available.'}
               </div>
             </div>
           </div>
@@ -119,7 +119,7 @@ export const EngineStatusModal: React.FC<EngineStatusModalProps> = ({
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">System Memory</div>
               <div className="text-sm font-bold text-black mt-0.5 tabular-nums">
-                {health?.free_memory_mb ? `${Math.round(health.free_memory_mb)} MB Free` : '8GB RAM Budgeted'}
+                {health?.free_memory_mb ? `${Math.round(health.free_memory_mb)} MB Free` : 'Unavailable'}
               </div>
               <div className="text-[11px] text-neutral-600 mt-1 font-medium">
                 Thread throttle active for CPU stability.

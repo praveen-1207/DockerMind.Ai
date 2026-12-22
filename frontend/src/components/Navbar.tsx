@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
 
           <a
-            href="https://github.com"
+            href="https://github.com/praveen-1207/DockerMind.Ai"
             target="_blank"
             rel="noreferrer"
             className="p-2 rounded-lg text-neutral-500 hover:text-black hover:bg-neutral-100 border border-transparent hover:border-black/10 transition-colors"

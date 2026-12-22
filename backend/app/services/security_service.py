@@ -43,13 +43,6 @@ SECRET_PATTERNS = [
 ]
 
 
-def mask_secret(text: str) -> str:
-    """Masks secret values for display security."""
-    if len(text) <= 6:
-        return "******"
-    return text[:3] + "*" * (len(text) - 5) + text[-2:]
-
-
 def audit_session_security(session_id: str, dockerfile_text: str = "", dockerignore_text: str = "") -> SecurityAuditResponse:
     project_dir = get_project_dir(session_id)
     issues: list[SecurityAuditIssue] = []
@@ -60,7 +53,54 @@ def audit_session_security(session_id: str, dockerfile_text: str = "", dockerign
     if not dockerignore_text and (project_dir / ".dockerignore").is_file():
         dockerignore_text = (project_dir / ".dockerignore").read_text(encoding="utf-8", errors="ignore")
 
-    # 1. Audit Dockerfile instructions
+    if len(dockerfile_text) > 65536 or len(dockerignore_text) > 65536:
+        raise ValueError("Dockerfile or ignore file exceeds 64 KiB.")
+    if len(dockerfile_text.splitlines()) > 2000:
+        raise ValueError("Too many Dockerfile lines.")
+
+    def flag(code: str, title: str, advice: str, severity="medium", line=None):
+        issues.append(SecurityAuditIssue(rule_id=code, title=title, description=title,
+                                        recommendation=advice, severity=severity, file="Dockerfile", line=line))
+
+    stages = 0
+    health = False
+    layers = 0
+    for idx, raw in enumerate(dockerfile_text.splitlines(), 1):
+        words = raw.split()
+        if not words or words[0].startswith("#"):
+            continue
+        op = words[0].upper()
+        if op == "FROM":
+            image = next((w for w in words[1:] if not w.startswith("--")), "")
+            if image:
+                stages += 1
+                health = False
+                if image != "scratch" and "@sha256:" not in image:
+                    flag("IMG-01", "Base image has no digest", "Review the image and pin a trusted digest.", "low", idx)
+        if op == "HEALTHCHECK":
+            health = len(words) > 1 and words[1].upper() != "NONE"
+        if op in {"RUN", "ADD", "COPY"}:
+            layers += 1
+        if op in {"ENV", "ARG"} and re.search(r"(token|secret|password|passwd|api[_-]?key|private_key)\s*(=|\s|$)", raw, re.I):
+            flag("SEC-010", "Potential secret variable", "Use build secret mounts or runtime secrets.", "high", idx)
+        if op == "COPY" and "." in words[1:-1] and not dockerignore_text.strip():
+            flag("COPY-01", "Entire context copied without exclusions", "Limit COPY sources.", "high", idx)
+        if op == "RUN":
+            if re.search(r"\bchmod\b.*\b0?777\b", raw):
+                flag("PERM-01", "World-writable files", "Grant only the required permissions.", "high", idx)
+            if "--security=insecure" in raw or "setcap " in raw:
+                flag("CAP-01", "Expanded privileges", "Review capabilities and remove unnecessary privileges.", "high", idx)
+            if "apt-get install" in raw and "--no-install-recommends" not in raw:
+                flag("PKG-01", "Recommended packages included", "Review --no-install-recommends.", "low", idx)
+    if not stages:
+        flag("IMG-00", "No base image found", "Provide a Dockerfile with FROM.", "high")
+    if not health:
+        flag("HEALTH-01", "No final stage health check", "Configure a meaningful probe in Docker or the platform.", "low")
+    if layers > 20:
+        flag("LAYERS-01", "Many filesystem layers", "Review repeated installation steps.", "low")
+    if stages == 1 and re.search(r"\b(gcc|build-essential|npm run build)\b", dockerfile_text):
+        flag("STAGE-01", "Build tools in a single stage", "Consider a separate build stage.", "low")
+
     if dockerfile_text:
         lines = dockerfile_text.splitlines()
 
@@ -68,15 +108,19 @@ def audit_session_security(session_id: str, dockerfile_text: str = "", dockerign
         has_user_instruction = False
         runs_as_root = False
         for idx, line in enumerate(lines, 1):
-            stripped = line.strip()
-
-            if stripped.startswith("USER"):
+            parts = line.split(None, 1)
+            if len(parts) < 2:
+                continue
+            op, args = parts[0].upper(), parts[1]
+            stripped = op + " " + args
+            if op == "FROM":
+                has_user_instruction = runs_as_root = False
+            if op == "USER":
                 has_user_instruction = True
-                if "root" in stripped.lower():
-                    runs_as_root = True
+                user = args.split()[0].split(":")[0].lower()
+                runs_as_root = user == "root" or not user.strip("0") or user.startswith("$")
 
-            # Check for ADD instead of COPY for local files
-            if stripped.startswith("ADD ") and not ("http://" in stripped or "https://" in stripped or ".tar" in stripped):
+            if op == "ADD":
                 issues.append(
                     SecurityAuditIssue(
                         severity="medium",
@@ -96,7 +140,7 @@ def audit_session_security(session_id: str, dockerfile_text: str = "", dockerign
                         severity="low",
                         rule_id="DOCK-002",
                         title="Unpinned 'latest' Base Image Tag",
-                        description=f"Base image in line '{stripped}' uses the ':latest' tag, causing non-deterministic builds.",
+                        description="Base image uses the ':latest' tag, causing non-deterministic builds.",
                         file="Dockerfile",
                         line=idx,
                         recommendation="Pin base images to explicit version or digest (e.g. python:3.12-slim or node:20-alpine).",
@@ -152,7 +196,7 @@ def audit_session_security(session_id: str, dockerfile_text: str = "", dockerign
                 SecurityAuditIssue(
                     severity="high",
                     rule_id="DOCK-005",
-                    title="Container Runs as Root User",
+                    title="Final stage lacks an explicit non-root user",
                     description="The container does not switch to an unprivileged user (missing 'USER appuser'). In case of container breakout, root privileges are exposed.",
                     file="Dockerfile",
                     line=None,
@@ -177,7 +221,7 @@ def audit_session_security(session_id: str, dockerfile_text: str = "", dockerign
         ignore_lines = [l.strip() for l in dockerignore_text.splitlines() if l.strip() and not l.startswith("#")]
         critical_ignores = [".git", ".env", "node_modules", ".venv"]
         for item in critical_ignores:
-            if not any(item in rule for rule in ignore_lines):
+            if item not in [rule.strip("/") for rule in ignore_lines] or "!" + item in ignore_lines:
                 issues.append(
                     SecurityAuditIssue(
                         severity="medium",

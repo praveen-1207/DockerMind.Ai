@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 class BuildRequest(BaseModel):
     session_id: str
-    image_tag: str | None = None
+    image_tag: str | None = Field(None, max_length=128, pattern=r"^[a-z0-9][a-z0-9._/:-]*$")
     simulate_build: bool = False
 
 

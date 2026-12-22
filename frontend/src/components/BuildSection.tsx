@@ -23,16 +23,15 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
   isBuilding,
 }) => {
   const [imageTag, setImageTag] = useState(status?.image_name || 'dockmind-project:latest');
-  const [simulateFailure, setSimulateFailure] = useState(false);
 
   const handleStart = () => {
-    onStartBuild(imageTag, simulateFailure);
+    onStartBuild(imageTag, true);
   };
 
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
       {/* Stage Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -43,10 +42,10 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
           </button>
           <div>
             <div className="text-xs font-mono text-neutral-500 uppercase tracking-widest font-semibold">
-              [STAGE 06] // BUILD & RUNTIME ENGINE
+              [STAGE 06] // STATIC CHECK
             </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
-              <span>Container Build Process</span>
+              <span>Dockerfile check</span>
               {status?.status === 'building' && (
                 <span className="w-2.5 h-2.5 rounded-full bg-[#D71920] animate-pulse shadow-[0_0_8px_rgba(215,25,32,0.6)]" />
               )}
@@ -85,12 +84,12 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
             {isBuilding ? (
               <>
                 <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <span>Building Image...</span>
+                <span>Checking...</span>
               </>
             ) : (
               <>
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{status ? 'Rebuild Image' : 'Start Docker Build'}</span>
+                <span>{status ? 'Check again' : 'Check Dockerfile'}</span>
               </>
             )}
           </button>
@@ -105,6 +104,7 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
             <span className="text-neutral-600 uppercase font-bold">Image Tag:</span>
             <input
               type="text"
+              aria-label="Suggested image tag"
               value={imageTag}
               onChange={(e) => setImageTag(e.target.value)}
               disabled={isBuilding}
@@ -112,19 +112,7 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
             />
           </div>
 
-          <label className="flex items-center gap-2 text-neutral-600 hover:text-black cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={simulateFailure}
-              onChange={(e) => setSimulateFailure(e.target.checked)}
-              disabled={isBuilding}
-              className="rounded border-black/20 text-[#D71920] focus:ring-[#D71920] bg-white w-3.5 h-3.5"
-            />
-            <span className="text-neutral-700 flex items-center gap-1.5 uppercase text-[11px] font-bold">
-              <AlertTriangle className="w-3.5 h-3.5 text-[#D71920]" />
-              <span>Simulate compilation failure (tests AI auto-fix)</span>
-            </span>
-          </label>
+          <p>Checks for a FROM instruction only. No image is built or run.</p>
         </div>
 
         {/* Live Terminal Component */}
@@ -132,7 +120,7 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
           logs={status?.log_lines || []}
           status={status?.status || 'pending'}
           duration={status?.duration_seconds || 0}
-          stage={status?.current_stage || 'READY TO BUILD'}
+          stage={status?.current_stage || 'READY TO CHECK'}
           imageName={status?.image_name || imageTag}
           onCancel={onCancelBuild}
         />

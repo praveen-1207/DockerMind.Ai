@@ -20,7 +20,7 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
       {/* Stage Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -104,7 +104,7 @@ export const VerificationSection: React.FC<VerificationSectionProps> = ({
               {data.default_branch || 'main'}
             </div>
             <div className="text-[11px] font-mono text-neutral-500">
-              Shallow clone (--depth 1) active
+              Project snapshot imported
             </div>
           </div>
 

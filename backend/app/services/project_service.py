@@ -3,7 +3,11 @@ DockMind AI - Project Service
 Manages temporary session workspaces, structure generation, and file cleanup.
 """
 
-import json
+import logging
+import re
+import time
+from contextvars import ContextVar
+from hashlib import sha256
 import os
 import shutil
 import stat
@@ -13,22 +17,54 @@ from backend.app.core.config import WORKSPACE_BASE_DIR
 
 
 
+principal = ContextVar("principal", default="local")
+
+
+class UnknownSession(FileNotFoundError):
+    pass
+
+
+def owner_key() -> str:
+    return sha256(principal.get().encode()).hexdigest()
+
+
+def expire_workspaces() -> int:
+    """Only reap marked app workspaces. Leave unrelated and legacy folders alone."""
+    count = 0
+    for folder in WORKSPACE_BASE_DIR.iterdir():
+        if not re.fullmatch("[a-f0-9]{32}", folder.name) or folder.is_symlink():
+            continue
+        marker = folder / ".dockmind-owner"
+        if marker.is_file() and not marker.is_symlink():
+            count += 1
+            if marker.stat().st_mtime < time.time() - 3600:
+                remove_path(folder)
+                count -= 1
+    return count
+
+
 def create_session() -> tuple[str, Path]:
     """Generates a unique session ID and creates its isolated workspace."""
     session_id = uuid.uuid4().hex
     session_dir = WORKSPACE_BASE_DIR / session_id
 
-    # Create only the session directory.
-    # Git clone will create the repo directory itself.
-    session_dir.mkdir(parents=True, exist_ok=False)
+    session_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
+    (session_dir / ".dockmind-owner").write_text(owner_key(), encoding="ascii")
 
     return session_id, session_dir
 
 
 def get_session_dir(session_id: str) -> Path:
     """Returns the workspace directory for a session."""
-    clean_id = Path(session_id).name
-    return WORKSPACE_BASE_DIR / clean_id
+    if not re.fullmatch("[a-f0-9]{32}", session_id):
+        raise UnknownSession()
+    folder = WORKSPACE_BASE_DIR / session_id
+    marker = folder / ".dockmind-owner"
+    if (folder.is_symlink() or marker.is_symlink() or not marker.is_file()
+            or marker.read_text(encoding="ascii") != owner_key()):
+        raise UnknownSession()
+    marker.touch()
+    return folder
 
 
 def get_project_dir(session_id: str) -> Path:
@@ -96,6 +132,6 @@ def build_file_tree(dir_path: Path, max_depth: int = 4, current_depth: int = 0) 
             else:
                 item["size"] = entry.stat().st_size
             tree.append(item)
-    except Exception:
-        pass
+    except OSError:
+        logging.warning("Could not read project tree")
     return tree

@@ -92,7 +92,7 @@ export default function App() {
       const data = await fetchHealth();
       setHealth(data);
     } catch (err) {
-      console.warn('Backend initializing:', err);
+      setGeneralError(err instanceof Error ? err.message : 'API unavailable. Retry from engine status.');
     } finally {
       setHealthLoading(false);
     }
@@ -116,8 +116,7 @@ export default function App() {
     try {
       setLoading(true);
       setGeneralError(null);
-      setSessionId('');
-      setMaxUnlockedStage('input');
+      handleReset();
       const res = await verifyRepository(url);
       setVerifyData(res);
       setSessionId(res.valid ? res.session_id : '');
@@ -133,6 +132,13 @@ export default function App() {
 
   // Stage 1 -> 2: Upload ZIP
   const handleUploadZip = async (file: File) => {
+    if (verificationInFlightRef.current) return;
+    if (!/\.zip$/i.test(file.name) || !file.size || file.size > 50 * 1024 ** 2) {
+      setGeneralError('Select a non-empty ZIP up to 50 MiB.');
+      return;
+    }
+    verificationInFlightRef.current = true;
+    handleReset();
     try {
       setLoading(true);
       setGeneralError(null);
@@ -154,6 +160,7 @@ export default function App() {
     } catch (err: any) {
       setGeneralError(err.message || 'Failed to upload ZIP archive.');
     } finally {
+      verificationInFlightRef.current = false;
       setLoading(false);
     }
   };
@@ -195,6 +202,11 @@ export default function App() {
         nonRoot: overrides?.nonRoot ?? true,
         includeCompose: overrides?.includeCompose ?? true,
       });
+      setMaxUnlockedStage('configured');
+      setBuildStatus(null);
+      setReportData(null);
+      setAuditData(null);
+      setAutoFixData(null);
       setConfigData(res);
       setActiveStage('configured');
       updateMaxUnlocked('configured');
@@ -206,17 +218,21 @@ export default function App() {
   };
 
   // Stage 4 -> 5: Run Security Audit
-  const handleRunSecurityAudit = async () => {
-    if (!sessionId || !configData) return;
+  const handleRunSecurityAudit = async (original = false) => {
+    if (!sessionId || (!original && !configData)) return;
     try {
       setLoading(true);
       setGeneralError(null);
       const res = await runSecurityAudit(
         sessionId,
-        configData.dockerfile,
-        configData.dockerignore
+        original ? undefined : configData?.dockerfile,
+        original ? undefined : configData?.dockerignore
       );
       setAuditData(res);
+      if (original) {
+        setActiveStage('audited');
+        return;
+      }
       setActiveStage('audited');
       updateMaxUnlocked('audited');
     } catch (err: any) {
@@ -241,9 +257,13 @@ export default function App() {
       updateMaxUnlocked('building');
 
       // Poll build logs
+      let polling = false;
       buildPollingRef.current = setInterval(async () => {
+        if (polling) return;
+        polling = true;
         try {
           const status = await pollBuildLogs(buildId);
+          if (currentBuildIdRef.current !== buildId) return;
           setBuildStatus(status);
 
           if (status.status === 'success') {
@@ -259,13 +279,16 @@ export default function App() {
               setAutoFixData(fix);
               setActiveStage('fixing');
             } catch (fixErr) {
-              console.warn('AI fix auto-query failed:', fixErr);
+              setGeneralError('AI diagnostics unavailable. Review the static log.');
             }
           } else if (status.status === 'cancelled') {
             if (buildPollingRef.current) clearInterval(buildPollingRef.current);
           }
         } catch (pollErr) {
-          console.error('Error polling build logs:', pollErr);
+          if (buildPollingRef.current) clearInterval(buildPollingRef.current);
+          setGeneralError('Unable to fetch check results. Retry the check.');
+        } finally {
+          polling = false;
         }
       }, 700);
     } catch (err: any) {
@@ -278,9 +301,10 @@ export default function App() {
     if (!currentBuildIdRef.current) return;
     try {
       await cancelBuild(currentBuildIdRef.current);
+      setBuildStatus(await pollBuildLogs(currentBuildIdRef.current));
       if (buildPollingRef.current) clearInterval(buildPollingRef.current);
     } catch (err) {
-      console.error('Cancel build error:', err);
+      setGeneralError('Could not cancel the check.');
     }
   };
 
@@ -293,9 +317,7 @@ export default function App() {
       setAutoFixData(res);
 
       if (res.applied) {
-        setTimeout(() => {
-          handleStartBuild(buildStatus?.image_name || 'dockmind-project:latest', false);
-        }, 1000);
+        await handleStartBuild(buildStatus?.image_name || 'dockmind-project:latest', true);
       }
     } catch (err: any) {
       setGeneralError(err.message || 'Failed to apply automated fix.');
@@ -352,7 +374,7 @@ export default function App() {
           <div className="my-3 p-4 rounded-xl bg-rose-50 border border-[#D71920]/40 text-rose-900 text-xs font-mono flex items-center justify-between gap-3 animate-fade-in shadow-xs">
             <div className="flex items-center gap-2 font-bold">
               <AlertCircle className="w-4 h-4 shrink-0 text-[#D71920]" />
-              <span>{generalError}</span>
+              <span role="alert">{generalError}</span>
             </div>
             <button
               onClick={() => setGeneralError(null)}
@@ -392,18 +414,25 @@ export default function App() {
           )}
 
           {activeStage === 'analyzed' && analysisData && (
+            <>
+            {analysisData.has_dockerfile && !configData && (
+              <button className="underline py-3" disabled={loading} onClick={() => handleRunSecurityAudit(true)}>
+                {loading ? 'Processing...' : 'Audit original Dockerfile before generating files'}
+              </button>
+            )}
             <AnalysisSection
               data={analysisData}
               onProceedToConfig={handleGenerateConfig}
               onBack={() => setActiveStage('verified')}
               loading={loading}
             />
+            </>
           )}
 
           {activeStage === 'configured' && configData && (
             <ConfigurationSection
               config={configData}
-              onProceedToAudit={handleRunSecurityAudit}
+              onProceedToAudit={() => handleRunSecurityAudit()}
               onBack={() => setActiveStage('analyzed')}
               onReconfigure={handleGenerateConfig}
               loading={loading}
@@ -412,12 +441,13 @@ export default function App() {
 
           {activeStage === 'audited' && auditData && (
             <SecurityAuditSection
+              canCheck={Boolean(health?.static_check_available && configData)}
               audit={auditData}
               onProceedToBuild={() => {
                 setActiveStage('building');
                 updateMaxUnlocked('building');
               }}
-              onBack={() => setActiveStage('configured')}
+              onBack={() => setActiveStage(configData ? 'configured' : 'analyzed')}
               loading={loading}
             />
           )}

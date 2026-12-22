@@ -48,7 +48,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0];
-      if (file.name.toLowerCase().endsWith('.zip')) {
+      if (!loading) {
         setSelectedFile(file);
         setInputMode('zip');
         onUploadZip(file);
@@ -70,7 +70,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       <div className="text-center mb-8">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-neutral-100 border border-black/10 text-xs font-mono text-neutral-600 mb-4 shadow-2xs">
           <span className="w-2 h-2 rounded-full bg-[#D71920]" />
-          <span>ZERO-COST CONTAINER ENGINE</span>
+          <span>STATIC DOCKER ANALYSIS</span>
           <span className="text-neutral-400">/</span>
           <span className="text-black font-bold">STAGE 01</span>
         </div>
@@ -83,7 +83,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </h1>
 
         <p className="text-sm sm:text-base text-neutral-600 max-w-xl mx-auto font-mono text-balance">
-          Paste a public GitHub repo or upload code. We detect your stack, generate Dockerfile & compose, and auto-fix build errors locally.
+          Paste a public GitHub repo or upload code. We detect your stack, generate Docker configuration and flag potential risks using static rules.
         </p>
       </div>
 

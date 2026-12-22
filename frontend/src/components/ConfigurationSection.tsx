@@ -23,12 +23,11 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
   onReconfigure,
   loading,
 }) => {
-  if (!config) return null;
-
   const [useMultistage, setUseMultistage] = useState(true);
   const [nonRoot, setNonRoot] = useState(true);
   const [includeCompose, setIncludeCompose] = useState(true);
   const [zipping, setZipping] = useState(false);
+  if (!config) return null;
 
   const files = [
     { name: 'Dockerfile', content: config.dockerfile, language: 'dockerfile' },
@@ -73,7 +72,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
       {/* Stage Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -146,7 +145,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
                 onChange={(e) => setNonRoot(e.target.checked)}
                 className="rounded border-black/20 text-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
               />
-              <span className="uppercase tracking-wider">Non-Root User (CIS)</span>
+              <span className="uppercase tracking-wider">Prefer non-root user</span>
             </label>
 
             <label className="flex items-center gap-2.5 text-neutral-800 hover:text-black cursor-pointer select-none font-medium">

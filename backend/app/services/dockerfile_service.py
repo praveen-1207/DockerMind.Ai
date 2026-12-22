@@ -3,7 +3,8 @@ DockMind AI - Dockerfile Service
 Generates production-grade, multi-stage, security-hardened Dockerfiles, .dockerignore and docker-compose.yml.
 """
 
-from pathlib import Path
+import json
+import re
 from backend.app.schemas.configuration import GenerateDockerConfigRequest, DockerConfigResponse
 from backend.app.services.project_service import get_project_dir, get_session_dir
 
@@ -53,7 +54,7 @@ def generate_dockerfile_python(
     elif has_pyproject:
         notes.append("Configured Poetry/flit package installation with layer caching.")
         lines.extend([
-            "COPY pyproject.toml .",
+            "COPY . .",
             "RUN pip install --no-cache-dir .",
             "",
         ])
@@ -81,7 +82,7 @@ def generate_dockerfile_python(
         f"EXPOSE {port}",
         "",
         f"# Container startup command",
-        f'CMD ["sh", "-c", "{startup_command}"]',
+        "CMD " + json.dumps(["sh", "-c", startup_command]),
     ])
 
     return "\n".join(lines), notes
@@ -100,16 +101,16 @@ def generate_dockerfile_node(
     if "React" in framework or "Vite" in framework:
         notes.append("Multi-stage build: Stage 1 builds static assets on Node; Stage 2 serves via high-performance Nginx Alpine.")
         dockerfile = f"""# Stage 1: Build static assets
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
 # Copy dependency manifests
 COPY package*.json ./
-{f"COPY {pkg_manager}-lock.* ./" if pkg_manager != "npm" else ""}
+
 
 # Install dependencies
-RUN npm ci
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
 # Copy project source
 COPY . .
@@ -118,13 +119,14 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Production Nginx Server
-FROM nginx:alpine
+FROM nginxinc/nginx-unprivileged:alpine
+USER 101
 
 # Copy built artifacts from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 # Expose port
-EXPOSE {port or 80}
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]
 """
@@ -133,20 +135,20 @@ CMD ["nginx", "-g", "daemon off;"]
     elif "Next.js" in framework:
         notes.append("Next.js standalone multi-stage build: minifies runtime footprint from ~1GB to <120MB.")
         dockerfile = f"""# Stage 1: Dependencies
-FROM node:20-alpine AS deps
+FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
 # Stage 2: Builder
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
 # Stage 3: Runner
-FROM node:20-alpine AS runner
+FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -178,7 +180,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 COPY package*.json ./
-RUN npm ci --only=production
+RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi
 
 COPY . .
 
@@ -239,7 +241,7 @@ def generate_docker_compose(project_name: str, port: int, env_vars: list[str]) -
     clean_name = "".join(c if c.isalnum() or c in "-_" else "-" for c in project_name.lower())
     env_section = ""
     if env_vars:
-        env_lines = [f"      - {var}=${{{var}:-}}" for var in env_vars[:10]]
+        env_lines = [f"      - {var}=${{{var}:-}}" for var in env_vars[:10] if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var)]
         env_section = "\n    environment:\n" + "\n".join(env_lines)
 
     return f"""version: '3.8'
@@ -252,17 +254,12 @@ services:
     container_name: {clean_name}-app
     restart: unless-stopped
     ports:
-      - "{port}:{port}"{env_section}
+      - "127.0.0.1:{port}:{port}"{env_section}
     deploy:
       resources:
         limits:
           cpus: '1.5'
           memory: 1024M
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:{port}/health || exit 0"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
 """
 
 
@@ -305,10 +302,14 @@ def generate_configurations_for_session(
 WORKDIR /app
 COPY . .
 EXPOSE {port}
-CMD ["{startup_cmd}"]
+CMD {json.dumps(["sh", "-c", startup_cmd])}
 """
         notes = ["Generic single-stage Dockerfile generated."]
 
+    if "FROM nginxinc/nginx-unprivileged:" in dockerfile:
+        port = 8080
+        base_image = "nginxinc/nginx-unprivileged:alpine"
+        notes.append("The static server listens on port 8080.")
     dockerignore = generate_dockerignore()
     docker_compose = generate_docker_compose(
         project_name=analysis_data.get("project_name", "app"),

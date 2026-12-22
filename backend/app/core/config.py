@@ -106,6 +106,8 @@ def is_demo_build_kill_switch_active() -> bool:
 
 # Local Ollama AI Settings (Zero-Cost, Local CPU Inference)
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+if not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", OLLAMA_BASE_URL):
+    raise RuntimeError("OLLAMA_HOST must be a loopback HTTP origin.")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5-coder:1.5b")
 OLLAMA_REQUEST_TIMEOUT = 60.0
 

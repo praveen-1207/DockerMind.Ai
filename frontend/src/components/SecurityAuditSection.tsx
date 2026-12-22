@@ -3,6 +3,7 @@ import { ShieldCheck, ShieldAlert, ArrowRight, ArrowLeft } from 'lucide-react';
 import { SecurityAuditResponse } from '../types';
 
 interface SecurityAuditSectionProps {
+  canCheck: boolean;
   audit: SecurityAuditResponse | null;
   onProceedToBuild: () => void;
   onBack: () => void;
@@ -11,6 +12,7 @@ interface SecurityAuditSectionProps {
 
 export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
   audit,
+  canCheck,
   onProceedToBuild,
   onBack,
   loading,
@@ -20,7 +22,7 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
       {/* Stage Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -44,15 +46,22 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
           </div>
         </div>
 
-        <button
+        <a className="text-sm underline" download="static-audit.json"
+          href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(audit, null, 2))}>
+          Download findings
+        </a>
+        {canCheck && <button
           onClick={onProceedToBuild}
           disabled={loading}
           className="px-6 py-2.5 rounded-xl bg-[#D71920] hover:bg-[#b8141a] text-white text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_20px_rgba(215,25,32,0.25)] transition-all cursor-pointer"
         >
-          <span>Proceed to Docker Build</span>
+          <span>Continue to static check</span>
           <ArrowRight className="w-4 h-4" />
-        </button>
+        </button>}
       </div>
+      <p className="mb-4 text-sm">Static rules only. No image build, runtime tests or compliance certification.
+        {!canCheck && ' Build services are unavailable. Download findings here or return to the configuration for files.'}
+      </p>
 
       {/* Main Glass Card */}
       <div className="nothing-card rounded-2xl p-6 sm:p-8 space-y-6">
@@ -105,7 +114,7 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
           {audit.issues.length === 0 ? (
             <div className="p-5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-900 text-xs font-mono flex items-center gap-3">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 shadow-2xs" />
-              <span className="font-medium">Zero credential leaks or CIS violations detected. Non-root user and layer caching active.</span>
+              <span className="font-medium">No issues found by the enabled static rules. Review the files before use.</span>
             </div>
           ) : (
             audit.issues.map((issue, idx) => (

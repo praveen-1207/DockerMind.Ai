@@ -23,7 +23,7 @@ const STAGES: { id: WorkflowStage; num: string; label: string }[] = [
   { id: 'analyzed', num: '03', label: 'STACK' },
   { id: 'configured', num: '04', label: 'DOCKER' },
   { id: 'audited', num: '05', label: 'SECURITY' },
-  { id: 'building', num: '06', label: 'BUILD' },
+  { id: 'building', num: '06', label: 'CHECK' },
   { id: 'reported', num: '07', label: 'REPORT' },
 ];
 

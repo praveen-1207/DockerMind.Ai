@@ -4,7 +4,6 @@ Dual-engine error analyzer combining AST pattern matching and local Ollama Qwen2
 """
 
 import json
-import re
 from backend.app.ai.ollama_client import check_ollama_status, query_ollama
 from backend.app.ai.prompt_templates import BUILD_ERROR_ANALYSIS_PROMPT
 
@@ -34,27 +33,22 @@ async def analyze_build_error(dockerfile: str, log_lines: list[str], session_id:
 
     if ollama_info.get("running") and ollama_info.get("target_model_installed"):
         prompt = BUILD_ERROR_ANALYSIS_PROMPT.format(
-            dockerfile=dockerfile,
-            error_logs=error_snippet,
+            dockerfile=dockerfile[:4000],
+            error_logs=error_snippet[-2000:],
         )
         success, response_text = await query_ollama(prompt)
         if success:
             try:
-                # Parse JSON from response
-                json_match = re.search(r"\{.*\}", response_text, re.DOTALL)
-                if json_match:
-                    parsed = json.loads(json_match.group(0))
-                    return {
-                        "error_summary": parsed.get("error_summary", "Build step failed."),
-                        "root_cause": parsed.get("root_cause", "Step exited with non-zero code."),
-                        "suggested_fix": parsed.get("explanation", "Update Dockerfile instructions."),
-                        "affected_file": parsed.get("affected_file", "Dockerfile"),
-                        "original_snippet": parsed.get("original_snippet", ""),
-                        "replacement_snippet": parsed.get("replacement_snippet", ""),
-                        "engine": "Ollama (Qwen2.5-Coder 1.5B)",
-                    }
-            except Exception:
-                pass
+                parsed = json.loads(response_text)
+            except (ValueError, RecursionError):
+                parsed = None
+            fields = ("error_summary", "root_cause", "explanation", "original_snippet", "replacement_snippet")
+            if (isinstance(parsed, dict) and parsed.get("affected_file") == "Dockerfile"
+                    and all(isinstance(parsed.get(k), str) and 0 < len(parsed[k].strip()) <= 2048 for k in fields)
+                    and dockerfile.count(parsed["original_snippet"]) == 1):
+                parsed["suggested_fix"] = parsed["explanation"]
+                parsed["engine"] = "Local Ollama suggestion"
+                return parsed
 
     # Heuristic Rule-Based Fallback Engine
     error_lower = error_snippet.lower()
@@ -67,7 +61,7 @@ async def analyze_build_error(dockerfile: str, log_lines: list[str], session_id:
             "affected_file": "Dockerfile",
             "original_snippet": "RUN pip install --no-cache-dir -r requirements.txt",
             "replacement_snippet": "RUN apt-get update && apt-get install -y --no-install-recommends build-essential gcc && \\\n    rm -rf /var/lib/apt/lists/* && \\\n    pip install --no-cache-dir -r requirements.txt",
-            "engine": "DockMind Static Diagnostic Rules",
+            "engine": "AI unavailable or invalid. Static guidance",
         }
 
     if "poetry: command not found" in error_lower or "poetry" in error_lower and "not found" in error_lower:
@@ -78,7 +72,7 @@ async def analyze_build_error(dockerfile: str, log_lines: list[str], session_id:
             "affected_file": "Dockerfile",
             "original_snippet": "RUN poetry install",
             "replacement_snippet": "RUN pip install --no-cache-dir poetry && poetry install --no-root",
-            "engine": "DockMind Static Diagnostic Rules",
+            "engine": "AI unavailable or invalid. Static guidance",
         }
 
     if "copy failed" in error_lower or "file not found" in error_lower or "no such file or directory" in error_lower:
@@ -89,7 +83,7 @@ async def analyze_build_error(dockerfile: str, log_lines: list[str], session_id:
             "affected_file": "Dockerfile",
             "original_snippet": "COPY ...",
             "replacement_snippet": "COPY . .",
-            "engine": "DockMind Static Diagnostic Rules",
+            "engine": "AI unavailable or invalid. Static guidance",
         }
 
     if "permission denied" in error_lower or "eacces" in error_lower:
@@ -100,15 +94,15 @@ async def analyze_build_error(dockerfile: str, log_lines: list[str], session_id:
             "affected_file": "Dockerfile",
             "original_snippet": "USER appuser",
             "replacement_snippet": "RUN chown -R appuser:appuser /app\nUSER appuser",
-            "engine": "DockMind Static Diagnostic Rules",
+            "engine": "AI unavailable or invalid. Static guidance",
         }
 
     return {
-        "error_summary": "Container build instruction failed with non-zero exit code.",
-        "root_cause": "A RUN or COPY instruction encountered an error during image construction.",
+        "error_summary": "Static Dockerfile check failed.",
+        "root_cause": "Review the static check log. No image was built.",
         "suggested_fix": "Review Dockerfile dependencies, layer order, and ensure startup command paths match repository structure.",
         "affected_file": "Dockerfile",
         "original_snippet": "",
         "replacement_snippet": "",
-        "engine": "DockMind Static Diagnostic Rules",
+        "engine": "AI unavailable or invalid. Static guidance",
     }

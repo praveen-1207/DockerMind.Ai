@@ -1,5 +1,7 @@
 # DockMind AI
 
+For a private hosted demo, see [Deploy to Vercel and Render](docs/deployment.md).
+
 > **Dockerize Your Project. Instantly.**  
 > Zero-Cost, Local AI-Powered Docker Configuration & Build Diagnostic Platform.
 

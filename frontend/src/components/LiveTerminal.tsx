@@ -114,7 +114,7 @@ export const LiveTerminal: React.FC<LiveTerminalProps> = ({
       {/* Terminal Log Output */}
       <div className="p-4 font-mono text-xs text-neutral-300 h-84 overflow-y-auto leading-relaxed select-text space-y-1 bg-black">
         {logs.length === 0 ? (
-          <div className="text-neutral-600 italic font-mono">[DOCKMIND] Initializing build subprocess...</div>
+          <div className="text-neutral-600 italic font-mono">[DOCKMIND] Waiting for static check...</div>
         ) : (
           logs.map((line, idx) => {
             const isError = line.toLowerCase().includes('error:') || line.toLowerCase().includes('failed') || line.toLowerCase().includes('err!');

@@ -104,3 +104,17 @@ test('production proxy forwards the assertion and POST body and preserves the re
     await proxy.close();
   }
 });
+
+test('API client reports expired access and oversized requests', async (t) => {
+  const { fetchHealth, uploadProjectZip } = await import('./src/services/api.ts');
+  const mock = t.mock.method(globalThis, 'fetch', async () => new Response(null, {status: 401}));
+  await assert.rejects(fetchHealth(), /Sign in/);
+  mock.mock.mockImplementation(async () => new Response(null, {status: 413}));
+  await assert.rejects(uploadProjectZip(new File(['example'], 'project.zip')), /upload limit/);
+});
+
+test('API client rejects an HTML fallback on the API route', async (t) => {
+  const { fetchHealth } = await import('./src/services/api.ts');
+  t.mock.method(globalThis, 'fetch', async () => new Response('<html/>'));
+  await assert.rejects(fetchHealth(), /deployment route/);
+});

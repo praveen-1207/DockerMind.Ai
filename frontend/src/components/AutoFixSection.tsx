@@ -20,7 +20,7 @@ export const AutoFixSection: React.FC<AutoFixSectionProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
       {/* Stage Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onDismiss}

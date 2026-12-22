@@ -64,3 +64,13 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #a3a3a3;
 }
+
+:focus-visible { outline: 2px solid #b8141a; outline-offset: 3px; }
+@media (max-width: 640px) {
+  .nothing-card { min-width: 0; overflow-wrap: anywhere; }
+  .nothing-card input { max-width: 100%; min-width: 0; }
+  .nothing-card pre { overflow-x: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

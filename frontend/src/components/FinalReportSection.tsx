@@ -14,10 +14,9 @@ export const FinalReportSection: React.FC<FinalReportSectionProps> = ({
   onReset,
   onBack,
 }) => {
-  if (!report) return null;
-
   const [copiedBuild, setCopiedBuild] = useState(false);
   const [copiedRun, setCopiedRun] = useState(false);
+  if (!report) return null;
 
   const handleCopyBuild = () => {
     navigator.clipboard.writeText(report.docker_build_command);
@@ -45,8 +44,9 @@ export const FinalReportSection: React.FC<FinalReportSectionProps> = ({
 
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
+      <p>Static check only. Review all files before running any commands in an isolated environment.</p>
       {/* Stage Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -60,7 +60,7 @@ export const FinalReportSection: React.FC<FinalReportSectionProps> = ({
               [STAGE 07] // SUMMARY & ARTIFACTS
             </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
-              <span>{report.project_name} Containerized</span>
+              <span>{report.project_name} static report</span>
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
             </h2>
           </div>
@@ -97,7 +97,7 @@ export const FinalReportSection: React.FC<FinalReportSectionProps> = ({
           </div>
 
           <div className="p-4 bg-neutral-50/80 rounded-xl border border-black/10">
-            <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">Build Time</div>
+            <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">Check time</div>
             <div className="text-base font-bold text-black font-mono mt-1 tabular-nums">
               {report.build_duration_seconds.toFixed(2)}s
             </div>

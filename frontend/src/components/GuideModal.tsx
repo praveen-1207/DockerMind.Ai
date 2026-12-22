@@ -7,9 +7,8 @@ interface GuideModalProps {
 }
 
 export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
-  if (!isOpen) return null;
-
   const [copied, setCopied] = useState<string | null>(null);
+  if (!isOpen) return null;
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -17,10 +16,10 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
     setTimeout(() => setCopied(null), 2000);
   };
 
-  const psCode = `py -3.12 -m venv .venv\n.venv\\Scripts\\activate\npip install -r backend/requirements.txt\nollama pull qwen2.5-coder:1.5b\nollama serve\nnpm run dev`;
+  const psCode = `py -3.12 -m venv .venv\n.venv\\Scripts\\activate\npip install -r backend/requirements.txt\nollama pull qwen2.5-coder:1.5b\nnpm --prefix frontend ci\nnpm run dev`;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-label="Setup guide" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-fade-in">
       <div className="relative w-full max-w-2xl bg-white border border-black/15 rounded-2xl shadow-2xl p-6 sm:p-8 text-neutral-900 max-h-[90vh] overflow-y-auto font-mono">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-black/10">

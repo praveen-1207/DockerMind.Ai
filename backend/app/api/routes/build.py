@@ -24,8 +24,7 @@ from backend.app.ai.fix_generator import apply_surgical_fix
 
 router = APIRouter(prefix="/api/docker/build", tags=["Build & AutoFix"])
 
-# Track attempts per build session
-SESSION_FIX_ATTEMPTS: dict[str, int] = {}
+
 
 
 @router.post("", response_model=dict)
@@ -65,7 +64,12 @@ async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
     if not status:
         raise HTTPException(status_code=404, detail="Build session not found.")
 
-    current_attempts = SESSION_FIX_ATTEMPTS.get(build_id, 0)
+    if status.session_id != req.session_id or req.build_id != build_id:
+        raise HTTPException(404, "Unknown project or check.")
+    if status.status != "failed":
+        raise HTTPException(409, "Only failed checks can be diagnosed.")
+    record = BUILD_SESSIONS[build_id]
+    current_attempts = record.get("attempts", 0)
     if current_attempts >= 3:
         raise HTTPException(
             status_code=400,
@@ -76,12 +80,14 @@ async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
     dockerfile_path = project_dir / "Dockerfile"
     dockerfile_content = dockerfile_path.read_text(encoding="utf-8") if dockerfile_path.is_file() else ""
 
-    # Perform analysis
-    analysis_res = await analyze_build_error(
-        dockerfile=dockerfile_content,
-        log_lines=status.log_lines,
-        session_id=req.session_id,
-    )
+    cached = record.get("suggestion")
+    if cached and cached[0] == dockerfile_content:
+        analysis_res = cached[1]
+    elif req.apply_fix:
+        raise HTTPException(409, "Review a fresh suggestion before applying.")
+    else:
+        analysis_res = await analyze_build_error(dockerfile_content, status.log_lines, req.session_id)
+        record["suggestion"] = (dockerfile_content, analysis_res)
 
     applied = False
     diff = ""
@@ -99,7 +105,10 @@ async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
         if success:
             applied = True
             current_attempts += 1
-            SESSION_FIX_ATTEMPTS[build_id] = current_attempts
+            record["attempts"] = current_attempts
+            record.pop("suggestion", None)
+        else:
+            raise HTTPException(409, msg)
 
     remaining = max(0, 3 - current_attempts)
 
@@ -110,7 +119,7 @@ async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
         max_attempts=3,
         error_summary=analysis_res.get("error_summary", "Build error detected"),
         root_cause=analysis_res.get("root_cause", "Step exited with error code"),
-        suggested_fix=analysis_res.get("suggested_fix", "Update configuration"),
+        suggested_fix=analysis_res["engine"] + " (unverified): " + analysis_res["suggested_fix"],
         affected_file=affected_file,
         original_snippet=orig_snippet,
         replacement_snippet=repl_snippet,

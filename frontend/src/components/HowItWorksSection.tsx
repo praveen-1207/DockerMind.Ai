@@ -22,7 +22,8 @@ pip install -r backend/requirements.txt
 
 # 4. Pull lightweight local Ollama model (CPU-optimized for Intel i5)
 ollama pull qwen2.5-coder:1.5b
-ollama serve
+# Run ollama serve separately if needed
+npm --prefix frontend ci
 
 # 5. Launch DockMind AI full-stack application
 npm run dev`;
@@ -39,7 +40,8 @@ pip install -r backend/requirements.txt
 
 # 4. Start local Ollama model
 ollama pull qwen2.5-coder:1.5b
-ollama serve
+# Run ollama serve separately if needed
+npm --prefix frontend ci
 
 # 5. Launch DockMind AI server
 npm run dev`;

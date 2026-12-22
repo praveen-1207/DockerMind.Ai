@@ -1,91 +1,39 @@
-"""
-DockMind AI - GitHub Clone Service
-Clones public repositories using Git CLI with depth limits, execution timeout, and size validation.
-"""
-
-import subprocess
+"""Import public snapshots without executing Git checkout filters or following links."""
+import asyncio
 from pathlib import Path
+
 import httpx
+from starlette.concurrency import run_in_threadpool
+
 from backend.app.core.config import CLONE_TIMEOUT_SECONDS, MAX_REPO_SIZE_MB
-from backend.app.services.project_service import remove_path
+from backend.app.services.verification_service import validate_and_extract_zip
 
 
-async def fetch_github_metadata(owner: str, repo: str) -> dict:
-    """Fetches public repo info from GitHub API without requiring a personal access token."""
-    url = f"https://api.github.com/repos/{owner}/{repo}"
-    headers = {"User-Agent": "DockMindAI/1.0", "Accept": "application/vnd.github.v3+json"}
+async def import_public_repo(owner: str, repo: str, target: Path) -> dict:
+    archive = target.parent / "snapshot.zip"
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(url, headers=headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                return {
-                    "accessible": True,
-                    "stars": data.get("stargazers_count", 0),
-                    "size_kb": data.get("size", 0),
-                    "default_branch": data.get("default_branch", "main"),
-                    "description": data.get("description", ""),
-                }
-            elif resp.status_code == 404:
-                return {"accessible": False, "error": "Repository not found or is private."}
-            elif resp.status_code == 403:
-                # Rate limit on public API
-                return {"accessible": True, "stars": 0, "size_kb": 0, "default_branch": "main"}
-    except Exception as e:
-        pass
-    # Fallback if GitHub API is unreachable
-    return {"accessible": True, "stars": 0, "size_kb": 0, "default_branch": "main"}
-
-
-def clone_public_repo(repo_url: str, target_dir: Path) -> tuple[bool, str]:
-    """
-    Clones public GitHub repository using shallow clone.
-    Returns (success, message).
-    """
-    try:
-        # Check git is installed
-        git_check = subprocess.run(["git", "--version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        if git_check.returncode != 0:
-            return False, "Git command-line utility is not available on the server."
-
-        # Perform shallow clone
-        cmd = [
-            "git",
-            "clone",
-            "--depth",
-            "1",
-            "--single-branch",
-            repo_url,
-            str(target_dir),
-        ]
-
-        proc = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=CLONE_TIMEOUT_SECONDS,
-        )
-
-        if proc.returncode != 0:
-            err_msg = proc.stderr.strip() or proc.stdout.strip()
-            return False, f"Git clone failed: {err_msg}"
-
-        # Calculate cloned size
-        total_size = sum(f.stat().st_size for f in target_dir.rglob("*") if f.is_file())
-        if total_size > MAX_REPO_SIZE_MB * 1024 * 1024:
-            remove_path(target_dir)
-            return False, f"Cloned repository exceeds size limit of {MAX_REPO_SIZE_MB} MB."
-
-        # Remove .git folder to save space and remove git internal history
-        git_folder = target_dir / ".git"
-        if git_folder.exists():
-            remove_path(git_folder)
-
-        return True, "Repository cloned successfully."
-    except subprocess.TimeoutExpired:
-        remove_path(target_dir)
-        return False, f"Git clone timed out after {CLONE_TIMEOUT_SECONDS} seconds."
-    except Exception as e:
-        remove_path(target_dir)
-        return False, f"Error cloning repository: {str(e)}"
+        async with asyncio.timeout(CLONE_TIMEOUT_SECONDS), httpx.AsyncClient(
+            timeout=12, trust_env=False, follow_redirects=False
+        ) as client:
+            response = await client.get(f"https://api.github.com/repos/{owner}/{repo}")
+            response.raise_for_status()
+            data = response.json()
+            if data["size"] > MAX_REPO_SIZE_MB * 1024:
+                return {"error": "Repository exceeds size limit. Upload a smaller project ZIP."}
+            async with client.stream("GET", f"https://codeload.github.com/{owner}/{repo}/zip/HEAD") as stream:
+                stream.raise_for_status()
+                with archive.open("xb") as out:
+                    async for chunk in stream.aiter_raw(65536):
+                        if out.tell() + len(chunk) > MAX_REPO_SIZE_MB * 1024**2:
+                            return {"error": "GitHub snapshot exceeds download limit."}
+                        out.write(chunk)
+        ok, _, _, message = await run_in_threadpool(validate_and_extract_zip, archive, target)
+        if not ok:
+            return {"error": message}
+        return dict(stars=data["stargazers_count"], size_kb=data["size"], default_branch=data["default_branch"])
+    except (TimeoutError, httpx.TimeoutException):
+        return {"error": "GitHub timed out. Retry or upload a ZIP."}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError):
+        return {"error": "Cannot import public repository. Check visibility or upload a ZIP."}
+    finally:
+        archive.unlink(missing_ok=True)

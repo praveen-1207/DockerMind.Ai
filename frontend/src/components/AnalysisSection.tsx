@@ -70,12 +70,11 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
   onBack,
   loading,
 }) => {
-  if (!data) return null;
-
-  const [customPort, setCustomPort] = useState(data.port);
-  const [customStartupCmd, setCustomStartupCmd] = useState(data.startup_command);
+  const [customPort, setCustomPort] = useState(data?.port ?? 8000);
+  const [customStartupCmd, setCustomStartupCmd] = useState(data?.startup_command ?? '');
   const [isEditing, setIsEditing] = useState(false);
   const [depSearch, setDepSearch] = useState('');
+  if (!data) return null;
 
   const filteredDeps = data.dependencies.filter((d) =>
     d.name.toLowerCase().includes(depSearch.toLowerCase())
@@ -91,7 +90,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
       {/* Stage Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
@@ -115,7 +114,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
 
         <button
           onClick={handleGenerate}
-          disabled={loading}
+          disabled={loading || customPort < 1 || customPort > 65535 || !customStartupCmd.trim()}
           className="px-6 py-2.5 rounded-xl bg-[#D71920] hover:bg-[#b8141a] text-white text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_20px_rgba(215,25,32,0.25)] transition-all cursor-pointer"
         >
           {loading ? (
@@ -200,6 +199,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
               {isEditing ? (
                 <input
                   type="number"
+                  min={1} max={65535} aria-label="Application port"
                   value={customPort}
                   onChange={(e) => setCustomPort(parseInt(e.target.value, 10) || 8000)}
                   className="w-full bg-white border border-[#D71920]/60 rounded-lg px-3 py-2 text-black focus:outline-none shadow-2xs"

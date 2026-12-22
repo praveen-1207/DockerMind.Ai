@@ -4,6 +4,11 @@ Strictly Zero-Cost Docker Optimization Platform
 """
 
 import sys
+import asyncio
+from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
+from starlette.concurrency import run_in_threadpool
+from backend.app.services.project_service import UnknownSession, principal, expire_workspaces
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -19,7 +24,30 @@ from backend.app.core.demo_access import (
 if sys.version_info[:2] != (3, 12):
     print(f"CRITICAL WARNING: DockMind AI requires Python 3.12. Running on Python {sys.version}")
 
+class BodyLimit:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        remaining = (51 if scope["path"] == "/api/project/upload" else 1) * 1024**2
+
+        async def limited():
+            nonlocal remaining
+            message = await receive()
+            remaining -= len(message.get("body", b""))
+            if remaining < 0:
+                raise HTTPException(413, "Request too large.")
+            return message
+
+        await self.app(scope, limited, send)
+
+
 app = FastAPI(
+    docs_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/docs",
+    redoc_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/redoc",
+    openapi_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/openapi.json",
     title="DockMind AI API",
     description="Zero-cost, local AI-powered Docker configuration and diagnostic platform",
     version="1.0.0",
@@ -27,6 +55,20 @@ app = FastAPI(
 
 # The browser uses the same-origin Express proxy; direct local development is
 # limited to the known frontend origins.
+app.add_middleware(BodyLimit)
+imports = asyncio.Semaphore(2)
+
+
+@app.exception_handler(UnknownSession)
+async def missing_session(request, exc):
+    return JSONResponse({"detail": "Unknown or expired project."}, 404)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse({"detail": "Invalid input. Check the request fields and limits."}, 422)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
@@ -48,7 +90,8 @@ async def require_cloudflare_access(request, call_next):
                 content={"detail": "Cloudflare Access authentication is required."},
             )
         try:
-            await verify_access_assertion(assertion)
+            identity = await verify_access_assertion(assertion)
+            principal.set(identity["email"])
         except InvalidAccessAssertion:
             return JSONResponse(
                 status_code=401,
@@ -59,7 +102,17 @@ async def require_cloudflare_access(request, call_next):
                 status_code=503,
                 content={"detail": "Cloudflare Access verification is unavailable."},
             )
-    return await call_next(request)
+    if request.url.path.rstrip("/") in {"/api/project/upload", "/api/repository/verify"}:
+        if imports.locked():
+            return JSONResponse({"detail": "Import busy. Retry shortly."}, 429)
+        async with imports:
+            if await run_in_threadpool(expire_workspaces) >= 8:
+                return JSONResponse({"detail": "Temporary workspace capacity reached."}, 503)
+            response = await call_next(request)
+    else:
+        response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 # Include API Routers

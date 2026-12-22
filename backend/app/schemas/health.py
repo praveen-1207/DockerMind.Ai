@@ -10,6 +10,7 @@ class HealthStatus(BaseModel):
     ollama_model_available: bool
     ollama_model: str
     docker_running: bool
+    static_check_available: bool
     git_available: bool
     cpu_arch: str
     total_memory_mb: float

@@ -2,10 +2,12 @@
 DockMind AI - Repository & Upload API Routes
 """
 
+from starlette.concurrency import run_in_threadpool
+from backend.app.core.config import MAX_REPO_SIZE_MB
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from backend.app.schemas.repository import VerifyRepoRequest, VerifyRepoResponse, UploadResponse
 from backend.app.services.verification_service import validate_github_url, validate_and_extract_zip
-from backend.app.services.github_service import fetch_github_metadata, clone_public_repo
+from backend.app.services.github_service import import_public_repo
 from backend.app.services.project_service import create_session, get_project_dir, cleanup_session
 
 
@@ -23,45 +25,20 @@ async def verify_repository(req: VerifyRepoRequest):
             message=err_msg,
         )
 
-    # Fetch repo details from GitHub public API
-    meta = await fetch_github_metadata(owner, repo)
-    if not meta.get("accessible", True):
-        return VerifyRepoResponse(
-            valid=False,
-            repo_name=repo,
-            owner=owner,
-            accessible=False,
-            message=meta.get("error", "Repository is inaccessible or private."),
-        )
-
-    # Create workspace session
     session_id, _ = create_session()
-    project_dir = get_project_dir(session_id)
-
-    # Clone repository
-    cloned, clone_msg = clone_public_repo(req.github_url, project_dir)
-    if not cloned:
-        cleanup_session(session_id)
-        return VerifyRepoResponse(
-            valid=False,
-            repo_name=repo,
-            owner=owner,
-            accessible=True,
-            message=clone_msg,
-            session_id=session_id,
-        )
-
-    return VerifyRepoResponse(
-        valid=True,
-        repo_name=repo,
-        owner=owner,
-        stars=meta.get("stars", 0),
-        size_kb=meta.get("size_kb", 0),
-        default_branch=meta.get("default_branch", "main"),
-        accessible=True,
-        message="Repository verified and prepared successfully.",
-        session_id=session_id,
-    )
+    ready = False
+    try:
+        meta = await import_public_repo(owner, repo, get_project_dir(session_id))
+        if "error" in meta:
+            return VerifyRepoResponse(valid=False, repo_name=repo, owner=owner,
+                                      accessible=False, message=meta["error"])
+        result = VerifyRepoResponse(valid=True, repo_name=repo, owner=owner, accessible=True,
+                                    message="Public snapshot ready.", session_id=session_id, **meta)
+        ready = True
+        return result
+    finally:
+        if not ready:
+            cleanup_session(session_id)
 
 
 @router.post("/project/upload", response_model=UploadResponse)
@@ -73,29 +50,34 @@ async def upload_project_zip(file: UploadFile = File(...)):
     project_dir = get_project_dir(session_id)
     temp_zip = session_dir / "uploaded.zip"
 
+    ready = False
     try:
         # Write upload to temporary file
         with open(temp_zip, "wb") as f:
             while chunk := await file.read(1024 * 64):
+                if f.tell() + len(chunk) > MAX_REPO_SIZE_MB * 1024**2:
+                    raise HTTPException(413, "ZIP exceeds upload limit.")
                 f.write(chunk)
 
         # Validate against Zip Slip and extract safely
-        success, file_count, total_bytes, msg = validate_and_extract_zip(temp_zip, project_dir)
+        success, file_count, total_bytes, msg = await run_in_threadpool(validate_and_extract_zip, temp_zip, project_dir)
         temp_zip.unlink(missing_ok=True)
 
         if not success:
             raise HTTPException(status_code=400, detail=msg)
 
         clean_name = file.filename.rsplit(".", 1)[0]
-        return UploadResponse(
+        result = UploadResponse(
             session_id=session_id,
             project_name=clean_name,
             file_count=file_count,
             total_size_bytes=total_bytes,
             message="ZIP project uploaded and verified securely.",
         )
-    except HTTPException:
-        raise
-    except Exception as e:
-        temp_zip.unlink(missing_ok=True)
-        raise HTTPException(status_code=500, detail=f"Failed to process archive: {str(e)}")
+        ready = True
+        return result
+    except OSError as exc:
+        raise HTTPException(503, "Temporary storage unavailable.") from exc
+    finally:
+        if not ready:
+            cleanup_session(session_id)
