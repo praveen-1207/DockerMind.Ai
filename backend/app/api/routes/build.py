@@ -17,7 +17,7 @@ from backend.app.services.docker_build_service import (
     BuildDisabledError,
     get_build_rejection_reason,
 )
-from backend.app.services.project_service import get_project_dir
+from backend.app.services.project_service import active_dir
 from backend.app.ai.error_analyzer import analyze_build_error
 from backend.app.ai.fix_generator import apply_surgical_fix
 
@@ -76,7 +76,7 @@ async def auto_fix_build_error(build_id: str, req: AutoFixRequest):
             detail="Maximum AI Auto-Fix limit of 3 attempts reached. Please review Dockerfile manually.",
         )
 
-    project_dir = get_project_dir(req.session_id)
+    project_dir = active_dir(req.session_id)
     dockerfile_path = project_dir / "Dockerfile"
     if dockerfile_path.is_file() and dockerfile_path.stat().st_size > 65536:
         raise HTTPException(413, "Dockerfile exceeds repair limit.")

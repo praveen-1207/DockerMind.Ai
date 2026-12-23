@@ -32,7 +32,10 @@ def analyze_node_project(project_dir: Path, framework: str) -> dict:
                 startup_cmd = "npm run dev"
 
             # Entry point detection
-            if main_field and (project_dir / main_field).is_file():
+            if (isinstance(main_field, str)
+                    and re.fullmatch(r"(?:\./)?[A-Za-z0-9_-][A-Za-z0-9_./-]{0,200}", main_field)
+                    and ".." not in main_field.split("/")
+                    and (project_dir / main_field).is_file()):
                 entry_point = main_field
             elif (project_dir / "src/main.tsx").is_file():
                 entry_point = "src/main.tsx"
@@ -54,7 +57,7 @@ def analyze_node_project(project_dir: Path, framework: str) -> dict:
                 port = 80
             elif "Express" in framework:
                 port = 3000
-                if entry_point.endswith(".js"):
+                if "start" not in scripts and entry_point.endswith(".js"):
                     startup_cmd = f"node {entry_point}"
                 elif entry_point.endswith(".ts"):
                     startup_cmd = "npm start"

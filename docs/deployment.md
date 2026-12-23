@@ -2,7 +2,7 @@
 
 Read the [Phase 2 release checklist](phase2.md) first. All hosted steps require authorization.
 
-The hosted demo supports repository verification, ZIP uploads, analysis, Dockerfile generation and static security checks. Both simulated and real builds are disabled in demo mode. Build logs, AI repair and reports that depend on a build are unavailable. The service does not provision Docker or Ollama. Use trusted projects only.
+The hosted demo supports repository verification, ZIP uploads, analysis, Dockerfile generation and static security checks. Both simulated and real builds are disabled in demo mode. Build logs, AI repair and reports that depend on a build are unavailable. The service does not provision Docker. Use trusted projects only.
 
 ## Setup
 
@@ -28,7 +28,7 @@ For rollback, restore the previous working deployment on each host and repeat th
 
 ## Platform commands
 
-Review branch auto-deploy settings first. Use the complete tested revision. Render supplies PORT. The Blueprint selects Python 3.12.12, DEMO_MODE=true and DEMO_BUILDS_ENABLED=false. Leave OLLAMA_HOST unset. Supply the three Access fields listed above.
+Review branch auto-deploy settings first. Use the complete tested revision. Render supplies PORT. The Blueprint selects Python 3.12.12, DEMO_MODE=true and DEMO_BUILDS_ENABLED=false. Set AI_PROVIDER=groq and GROQ_MODEL=openai/gpt-oss-120b. Supply GROQ_API_KEY as a Render-only secret. Supply the three Access fields listed above.
 
 Run these commands as the Render build and start commands from the repository root.
 

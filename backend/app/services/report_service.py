@@ -7,7 +7,9 @@ import io
 import zipfile
 from pathlib import Path
 from backend.app.schemas.report import FinalReportResponse
-from backend.app.services.project_service import get_project_dir, get_session_dir
+from backend.app.services.project_service import generated_dir, get_session_dir
+from backend.app.services.output_policy import validate_output
+from backend.app.services.confidentiality import has_secret
 
 
 def include_compose(session_dir: Path) -> bool:
@@ -27,7 +29,7 @@ def generate_final_report(
     errors_fixed: list[str],
     security_findings_count: int,
 ) -> FinalReportResponse:
-    project_dir = get_project_dir(session_id)
+    project_dir = generated_dir(session_id)
     container_name = f"{project_name.lower().replace(' ', '-')}-app"
 
     build_cmd = f"docker build -t {image_name} ."
@@ -105,23 +107,26 @@ docker logs -f {container_name}
 
 def create_docker_bundle_zip(session_id: str) -> bytes:
     """Creates a zip byte stream containing all Docker configurations and report."""
-    project_dir = get_project_dir(session_id)
+    project_dir = generated_dir(session_id)
     if not (project_dir / "Dockerfile").is_file():
         raise FileNotFoundError()
+    dockerfile = (project_dir / "Dockerfile").read_text(encoding="utf8")
+    ignore = (project_dir / ".dockerignore").read_text(encoding="utf8")
+    include = include_compose(get_session_dir(session_id))
+    compose = (project_dir / "docker-compose.yml").read_text(encoding="utf8") if include else None
+    validate_output(dockerfile, ignore, compose)
     buffer = io.BytesIO()
 
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         folder = get_session_dir(session_id)
         report = folder / "report.md"
         if report.is_file():
-            zf.write(report, "DOCKER_REPORT.md")
-        names = ["Dockerfile", ".dockerignore"]
-        if include_compose(folder):
-            names.append("docker-compose.yml")
-        for fname in names:
-            fp = project_dir / fname
-            if fp.is_file():
-                zf.writestr(fname, fp.read_text(encoding="utf-8"))
-
-    buffer.seek(0)
+            text = report.read_text(encoding="utf8")
+            if has_secret(text):
+                raise ValueError("Unsafe report")
+            zf.writestr("DOCKER_REPORT.md", text)
+        zf.writestr("Dockerfile", dockerfile)
+        zf.writestr(".dockerignore", ignore)
+        if compose:
+            zf.writestr("docker-compose.yml", compose)
     return buffer.getvalue()

@@ -3,6 +3,7 @@ import os
 import socket
 import subprocess
 import tempfile
+import sys
 import threading
 import time
 from pathlib import Path
@@ -12,6 +13,7 @@ import uvicorn
 
 def main():
     root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root))
     with tempfile.TemporaryDirectory() as workspace, socket.socket() as sock:
         os.environ["DOCKMIND_WORKSPACE_DIR"] = workspace
         sock.bind(("127.0.0.1", 0))
@@ -28,7 +30,8 @@ def main():
             subprocess.run(
                 ["node", "--import", "tsx", "workflow.test.ts"],
                 cwd=root / "frontend", timeout=60, check=True,
-                env=dict(os.environ, TEST_API_PORT=str(sock.getsockname()[1])),
+                env={**{k: v for k, v in os.environ.items() if k != "GROQ_API_KEY"},
+                     "TEST_API_PORT": str(sock.getsockname()[1])},
             )
         finally:
             server.should_exit = True

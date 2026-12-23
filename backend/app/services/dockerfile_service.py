@@ -6,7 +6,10 @@ Generates production-grade, multi-stage, security-hardened Dockerfiles, .dockeri
 import json
 import re
 from backend.app.schemas.configuration import GenerateDockerConfigRequest, DockerConfigResponse
-from backend.app.services.project_service import get_project_dir, get_session_dir
+from backend.app.services.project_service import generated_dir, get_session_dir
+from backend.app.services.output_policy import validate_output
+from backend.app.services.confidentiality import SENSITIVE_NAMES, EXTENSIONS, scan_project
+from backend.app.services.project_service import get_project_dir
 
 
 def generate_dockerfile_python(
@@ -20,7 +23,7 @@ def generate_dockerfile_python(
     has_pyproject: bool,
 ) -> tuple[str, list[str]]:
     notes = [
-        "Base image python:3.12-slim provides a lightweight Debian foundation with minimal CVE footprint.",
+        "The Python template assumes a Debian-compatible base. Review its version and digest.",
         "PYTHONDONTWRITEBYTECODE=1 and PYTHONUNBUFFERED=1 ensure clean container logging.",
     ]
 
@@ -35,11 +38,6 @@ def generate_dockerfile_python(
         "",
         "# Set working directory",
         "WORKDIR /app",
-        "",
-        "# Install system dependencies if required",
-        "RUN apt-get update && apt-get install -y --no-install-recommends \\",
-        "    curl \\",
-        "    && rm -rf /var/lib/apt/lists/*",
         "",
     ]
 
@@ -82,7 +80,7 @@ def generate_dockerfile_python(
         f"EXPOSE {port}",
         "",
         f"# Container startup command",
-        "CMD " + json.dumps(["sh", "-c", startup_command]),
+        "CMD " + json.dumps(startup_command.split()),
     ])
 
     return "\n".join(lines), notes
@@ -95,6 +93,7 @@ def generate_dockerfile_node(
     non_root: bool,
     use_multistage: bool,
     pkg_manager: str,
+    has_build: bool = False,
 ) -> tuple[str, list[str]]:
     notes = []
 
@@ -134,7 +133,7 @@ FROM nginxinc/nginx-unprivileged:alpine
 USER 101
 
 # Copy built artifacts from builder stage
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /app/{"build" if framework == "Create React App" else "dist"} /usr/share/nginx/html
 
 # Expose port
 EXPOSE 8080
@@ -144,7 +143,7 @@ CMD ["nginx", "-g", "daemon off;"]
         return dockerfile.strip(), notes
 
     elif "Next.js" in framework:
-        notes.append("Next.js standalone multi-stage build: minifies runtime footprint from ~1GB to <120MB.")
+        notes.append("Requires Next.js standalone output. Verify the public directory and build script.")
         dockerfile = f"""# Stage 1: Dependencies
 FROM node:22-alpine AS deps
 WORKDIR /app
@@ -182,6 +181,17 @@ CMD ["node", "server.js"]
         return dockerfile.strip(), notes
 
     else:
+        if has_build:
+            notes.append("Install build tools before compiling, then prune development dependencies.")
+            lines = [f"FROM {base_image}", "WORKDIR /app", "COPY package*.json ./",
+                     "RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi",
+                     "COPY . .", "RUN npm run build", "RUN npm prune --omit=dev",
+                     "ENV NODE_ENV=production", f"ENV PORT={port}"]
+            if non_root:
+                lines.append("USER node")
+            lines.extend([f"EXPOSE {port}", 'CMD ["npm", "start"]'])
+            return "\n".join(lines), notes
+
         # Standard Node / Express
         notes.append("Single-stage lightweight Node Alpine build with non-root node user.")
         dockerfile = f"""FROM {base_image}
@@ -230,7 +240,17 @@ target/
 # Environment files and credentials (CRITICAL SECURITY)
 .env
 .env.*
-!.env.example
+**/.env*
+**/.git
+**/.docker
+**/.aws
+**/.ssh
+**/.azure
+**/.gnupg
+**/.gcloud
+**/.kube
+**/service-account*
+**/application_default_credentials*
 *.pem
 *.key
 *.id_rsa
@@ -245,27 +265,23 @@ yarn-error.log*
 Thumbs.db
 .idea/
 .vscode/
-"""
+""" + "".join("**/" + name + "\n" for name in sorted(SENSITIVE_NAMES)) + "".join(
+        "**/*" + suffix + "\n" for suffix in EXTENSIONS
+    )
 
 
 def generate_docker_compose(project_name: str, port: int, env_vars: list[str]) -> str:
     clean_name = "".join(c if c.isalnum() or c in "-_" else "-" for c in project_name.lower())
-    env_section = ""
-    if env_vars:
-        env_lines = [f"      - {var}=${{{var}:-}}" for var in env_vars[:10] if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var)]
-        env_section = "\n    environment:\n" + "\n".join(env_lines)
-
-    return f"""version: '3.8'
-
-services:
+    # Do not forward source environment variables or credentials into containers.
+    return f"""services:
   {clean_name}:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: {clean_name}-app
-    restart: unless-stopped
+    restart: "no"
     ports:
-      - "127.0.0.1:{port}:{port}"{env_section}
+      - "127.0.0.1:{port}:{port}"
     deploy:
       resources:
         limits:
@@ -287,6 +303,18 @@ def generate_configurations_for_session(
     pkg_manager = analysis_data.get("package_manager", "pip")
     dep_files = analysis_data.get("dependency_files", [])
 
+    session_dir = get_session_dir(req.session_id)
+    private = (session_dir / ".private").is_file()
+    if (not 1 <= port <= 65535 or not startup_cmd.strip() or len(startup_cmd) > 512
+            or (language in {"Python", "JavaScript", "TypeScript"} or req.startup_command_override)
+            and not re.fullmatch(r"[a-zA-Z0-9_./:@= +,-]+", startup_cmd)):
+        raise ValueError("Invalid port or command")
+    if private and (not req.non_root or req.base_image_override
+                    or (req.startup_command_override and req.startup_command_override != analysis_data["startup_command"])):
+        raise ValueError("Only generated private templates are supported")
+    if req.port_override:
+        startup_cmd = re.sub(r"(--port(?:=| )|0.0.0.0:|--server.port=)\d+", lambda m: m[1] + str(port), startup_cmd)
+
     if language == "Python":
         dockerfile, notes = generate_dockerfile_python(
             framework=framework,
@@ -306,20 +334,27 @@ def generate_configurations_for_session(
             non_root=req.non_root,
             use_multistage=req.use_multistage,
             pkg_manager=pkg_manager,
+            has_build=analysis_data.get("has_node_build", False),
         )
+    elif base_image.startswith("nginx") and not req.startup_command_override:
+        base_image = "nginxinc/nginx-unprivileged:alpine"
+        port = 8080
+        dockerfile = f'FROM {base_image}\nCOPY . /usr/share/nginx/html\nUSER 101\nEXPOSE 8080\nCMD ["nginx", "-g", "daemon off;"]'
+        notes = ["Generic static files only. Confirm an index page exists and review the build context."]
     else:
         # Generic fallback
         dockerfile = f"""FROM {base_image}
 WORKDIR /app
 COPY . .
+USER 10001:10001
 EXPOSE {port}
-CMD {json.dumps(["sh", "-c", startup_cmd])}
+CMD {json.dumps(startup_cmd.split())}
 """
         notes = ["Generic single-stage Dockerfile generated."]
 
     if language in ("JavaScript", "TypeScript") and "CMD [" in dockerfile:
         if 'CMD ["npm", "start"]' in dockerfile:
-            dockerfile = dockerfile.replace('CMD ["npm", "start"]', "CMD " + json.dumps(["sh", "-c", startup_cmd]))
+            dockerfile = dockerfile.replace('CMD ["npm", "start"]', "CMD " + json.dumps(startup_cmd.split()))
         if pkg_manager != "npm":
             notes.append("This template uses npm. Adapt package installation for your lockfile before building.")
     if "FROM nginxinc/nginx-unprivileged:" in dockerfile:
@@ -327,16 +362,31 @@ CMD {json.dumps(["sh", "-c", startup_cmd])}
         base_image = "nginxinc/nginx-unprivileged:alpine"
         notes.append("The static server listens on port 8080.")
     dockerignore = generate_dockerignore()
+    if private:
+        redacted = json.loads((session_dir / "audit.json").read_text(encoding="utf8"))
+        sensitive = any(item["rule_id"].startswith("CONF-") for item in redacted["issues"])
+    else:
+        sensitive = bool(scan_project(get_project_dir(req.session_id)))
+    if sensitive:
+        dockerignore += "\n# Sensitive input detected. Clean the project and regenerate before building.\n**\n"
+        notes.append("Sensitive files or values detected. Build context blocked. Remove secrets and reimport.")
+    if language == "Python" and not dep_files:
+        notes.append("No dependency manifest detected. Verify imports and provide dependency pins.")
+    if language in {"JavaScript", "TypeScript"} and "package-lock.json" not in dep_files:
+        notes.append("No npm lockfile detected. Review and pin dependencies before building.")
     docker_compose = generate_docker_compose(
         project_name=analysis_data.get("project_name", "app"),
         port=port,
         env_vars=analysis_data.get("env_variables", []),
     ) if req.include_compose else None
 
-    # Write files into session repo directory for immediate build or editing
-    project_dir = get_project_dir(req.session_id)
-    if project_dir.exists():
-        session_dir = get_session_dir(req.session_id)
+    validate_output(dockerfile, dockerignore, docker_compose)
+    notes.append("Static template only. Verify dependencies, startup command, image digest and port before use.")
+    if private:
+        notes.append("Private source removed. Startup paths are generic assumptions. Verify locally.")
+    project_dir = generated_dir(req.session_id)
+    project_dir.mkdir(exist_ok=True, mode=0o700)
+    if project_dir.is_dir():
         (session_dir / "report.md").unlink(missing_ok=True)
         (session_dir / "generated-compose").write_text("yes" if docker_compose else "no", encoding="ascii")
         (project_dir / "Dockerfile").write_text(dockerfile, encoding="utf-8")

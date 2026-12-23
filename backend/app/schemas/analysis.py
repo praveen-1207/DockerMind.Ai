@@ -27,6 +27,8 @@ class ProjectAnalysisResponse(BaseModel):
     startup_command: str = ""
     port: int = 8000
     env_variables: list[str] = Field(default_factory=list)
+    private_snapshot: bool = False
+    has_node_build: bool = False
     has_dockerfile: bool = False
     has_compose: bool = False
     structure_tree: list[dict[str, Any]] = Field(default_factory=list)

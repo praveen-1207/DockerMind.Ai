@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import express from 'express';
 import { spawn, ChildProcess } from 'child_process';
 import path from 'path';
@@ -19,10 +21,16 @@ let pythonProcess: ChildProcess | null = null;
 function startFastApiBackend() {
   const venvPython = path.resolve(REPO_ROOT, '.venv/bin/python');
   const pythonCmd = process.platform === 'win32'
-    ? path.resolve(REPO_ROOT, '.venv\\Scripts\\python.exe')
+    ? path.resolve(REPO_ROOT, '.venv', 'Scripts', 'python.exe')
     : venvPython;
 
   console.log(`[DockMind Server] Launching Python 3.12 FastAPI backend on port ${FASTAPI_PORT}...`);
+
+  const envPath = path.join(REPO_ROOT, 'backend', '.env');
+  const local = !IS_PRODUCTION && existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : {};
+  const aiSettings = Object.fromEntries(Object.entries(local).filter(([key]) =>
+    ['AI_PROVIDER', 'GROQ_API_KEY', 'GROQ_MODEL'].includes(key)
+  ));
 
   pythonProcess = spawn(
     pythonCmd,
@@ -30,6 +38,7 @@ function startFastApiBackend() {
     {
       cwd: REPO_ROOT,
       env: {
+        ...aiSettings,
         ...process.env,
         PYTHONPATH: REPO_ROOT,
       },

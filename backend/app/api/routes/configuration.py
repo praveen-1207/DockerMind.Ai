@@ -17,6 +17,8 @@ def generate_docker_configuration(req: GenerateDockerConfigRequest):
         # Run analysis to extract baseline specs
         analysis_data = analyze_session_project(session_id=req.session_id).model_dump()
         return generate_configurations_for_session(req, analysis_data)
+    except ValueError:
+        raise HTTPException(422, "Check the startup command, port and image. Credentials and unsafe overrides are rejected.")
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail="Unknown or expired project.")
     except Exception as e:

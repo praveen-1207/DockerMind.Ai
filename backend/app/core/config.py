@@ -119,12 +119,21 @@ def is_demo_build_kill_switch_active() -> bool:
     return True
 
 
-# Local Ollama AI Settings (Zero-Cost, Local CPU Inference)
-OLLAMA_BASE_URL = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-if not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]{1,5})?", OLLAMA_BASE_URL):
-    raise RuntimeError("OLLAMA_HOST must be a loopback HTTP origin.")
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5-coder:1.5b")
-OLLAMA_REQUEST_TIMEOUT = 60.0
+AI_PROVIDER = os.getenv("AI_PROVIDER", "groq").strip().lower()
+if AI_PROVIDER not in {"groq", "static"}:
+    raise RuntimeError("AI_PROVIDER must be groq or static.")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip() if AI_PROVIDER == "groq" else ""
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
+AI_ERROR = ""
+if AI_PROVIDER == "groq":
+    if not GROQ_API_KEY:
+        AI_ERROR = "Missing GROQ_API_KEY. Static analysis is available."
+    elif not GROQ_API_KEY.isascii() or not GROQ_API_KEY.isprintable() or " " in GROQ_API_KEY:
+        AI_ERROR = "Invalid GROQ_API_KEY. Static analysis is available."
+    elif not re.fullmatch(r"[a-zA-Z0-9./_-]{1,100}", GROQ_MODEL) or GROQ_MODEL.startswith("gsk_") or GROQ_API_KEY in GROQ_MODEL:
+        AI_ERROR = "Invalid GROQ_MODEL. Static analysis is available."
+elif AI_PROVIDER == "static":
+    AI_ERROR = "AI is disabled. Static analysis is available."
 
 # Docker Daemon Settings
 DOCKER_SOCKET_PATH = "/var/run/docker.sock"

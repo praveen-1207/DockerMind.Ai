@@ -18,7 +18,7 @@ from backend.app.core.config import (
     is_demo_build_kill_switch_active,
 )
 from backend.app.schemas.build import BuildStatusResponse
-from backend.app.services.project_service import get_project_dir, owner_key
+from backend.app.services.project_service import active_dir, get_session_dir, owner_key
 
 
 # In-memory store for active and completed builds
@@ -66,7 +66,7 @@ def start_docker_build(session_id: str, image_tag: str | None = None, simulate_b
         raise BuildDisabledError(reason)
 
     build_id = f"build-{uuid.uuid4().hex}"
-    project_dir = get_project_dir(session_id)
+    project_dir = active_dir(session_id)
     image_name = image_tag or f"dockmind-{session_id[:8]}:latest"
 
     for key, record in list(BUILD_SESSIONS.items()):
@@ -136,7 +136,10 @@ async def _run_build_worker(build_id: str, session_id: str, project_dir: Path, i
 
 def owned_build(build_id: str) -> dict | None:
     record = BUILD_SESSIONS.get(build_id)
-    return record if record and record["owner"] == owner_key() else None
+    if not record or record["owner"] != owner_key():
+        return None
+    get_session_dir(record["session_id"])
+    return record
 
 
 def get_build_status(build_id: str) -> BuildStatusResponse | None:

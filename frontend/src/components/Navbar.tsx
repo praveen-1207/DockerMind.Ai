@@ -49,13 +49,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={onOpenHealthModal}
             className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono bg-neutral-100 hover:bg-neutral-200/80 border border-black/10 text-neutral-800 transition-all cursor-pointer group shadow-2xs"
-            title="Inspect Local Python 3.12 and Ollama Engine Status"
+            title="Inspect Python 3.12 and AI Engine Status"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-[#D71920] animate-pulse" />
             <span className="hidden sm:inline text-black font-bold">PY 3.12</span>
             <span className="hidden sm:inline text-neutral-400">·</span>
             <span className="text-neutral-600 group-hover:text-black font-medium">
-              {health?.ollama_running ? 'Ollama' : 'Local AI'}
+              {health?.ai_provider === 'groq' && !health.ai_error ? 'Groq' : 'Static'}
             </span>
           </button>
 

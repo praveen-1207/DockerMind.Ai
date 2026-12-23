@@ -2,11 +2,19 @@
 
 [Private staging runbook](docs/staging.md) includes the release allowlist, Cloudflare setup, Render and Vercel settings, live acceptance tests and rollback. Run `python -m scripts.check_deployment --fixtures` in the project environment for disposable browser inputs.
 
-Analyze a public GitHub snapshot or ZIP, detect frameworks and dependencies, generate draft Docker files and export static security findings. Audit the original root Dockerfile **before** generating a replacement in the temporary workspace.
+Analyze a public GitHub snapshot or ZIP, detect frameworks and dependencies, generate draft Docker files and export static security findings. Audit the original root Dockerfile before generating separate review files. Originals are never replaced.
+
+[Private GitHub integration and security requirements](docs/private-repository-security.md) describe the opt-in company-hosted workflow. It is disabled by default and blocked on Render. The implementation has synthetic tests only. Do not use confidential source in staging. See the [future isolated builder design](docs/isolated-builder.md).
 
 **No image is built or run.** The local report checks for a FROM declaration and summarizes static findings. It cannot establish build success, runtime security, package safety or CIS compliance.
 
 [Phase 2 verification](docs/phase2.md) | [Private deployment](docs/deployment.md) | [Architecture](docs/architecture.md) | [Audit and tests](docs/audit.md)
+
+## Optional AI tips
+
+Groq is the default provider. See the [migration report and setup](docs/groq-migration.md). Set AI_PROVIDER=groq, GROQ_MODEL=openai/gpt-oss-120b and GROQ_API_KEY in ignored backend/.env for npm run dev. Direct Uvicorn starts read process variables. Render needs its own secret. Never put provider keys in Vercel, Vite settings or tracked examples.
+
+Use AI_PROVIDER=static to disable Groq. Dockerfile and Compose generation, analysis and build diagnostics run without an AI key.
 
 ## Windows setup
 
@@ -32,10 +40,9 @@ Open [the app](http://127.0.0.1:3000). Express starts Uvicorn on loopback port 8
 ## Optional engines and environment
 
 - Install Docker Desktop for Windows for diagnostics. Start it with Linux containers enabled and check `docker info`. Only this availability probe runs. Never expose the daemon or mount a host socket in the web service.
-- Install Ollama for Windows. If stopped, run `ollama serve` separately. Install the optional model with `ollama pull qwen2.5-coder:1.5b` and check `ollama list`. No automatic downloads occur.
 - Only failed local checks can request model suggestions. Generated projects generally pass the FROM check, so the usual flow never invokes AI. Review suggestions before applying. The static audit works offline.
 - See [launcher settings](.env.example) and [API settings](backend/.env.example). Supply process variables such as `$env:PORT = "3000"`. The API does not load .env. Keep credentials out of browser-visible VITE_ variables.
-- Use a dedicated private DOCKMIND_WORKSPACE_DIR. Default storage is dockmind_workspaces under system temp. OLLAMA_HOST accepts only loopback HTTP origins. NODE_ENV=production or DEMO_MODE=true requires Cloudflare Access settings.
+- Use a dedicated private DOCKMIND_WORKSPACE_DIR. Default storage is dockmind_workspaces under system temp. NODE_ENV=production or DEMO_MODE=true requires Cloudflare Access settings.
 
 ## Tests and build
 
@@ -62,6 +69,10 @@ Lint runs TypeScript with no emit. Vite builds frontend/dist. Preview alone does
 | GET / | Public liveness on API host |
 | GET /api/health | Python, optional engines and check availability |
 | POST /api/repository/verify | JSON github_url for public HTTPS github.com/owner/repo. Check valid and message. |
+| GET /api/github/repositories | Explicitly approved choices for the signed-in developer |
+| POST /api/github/connect | Numeric repository_id starts a single-use GitHub authorization |
+| GET /api/github/callback | Server-only OAuth callback on the dedicated host |
+| DELETE /api/project/{session_id} | Remove the current owner?s temporary workspace |
 | POST /api/project/upload | Multipart file containing a ZIP. Returns session_id. |
 | POST /api/project/analyze | JSON session_id returns metadata |
 | POST /api/docker/generate | session_id plus optional port_override, startup_command_override, base_image_override, include_compose, non_root and use_multistage |
@@ -76,7 +87,7 @@ Lint runs TypeScript with no emit. Vite builds frontend/dist. Preview alone does
 ## Structure and limits
 
 - frontend/src contains the React, TypeScript and Tailwind workflow and API client. frontend/server.ts handles startup.
-- backend/app contains FastAPI routes, Pydantic schemas, configuration, analyzers, services and Ollama integration. tests and scripts contain checks.
-- A single process manages temporary files and in-memory records. No database is required. Sessions expire after one idle hour or may disappear during restarts.
-- Local limits are 50 MiB compressed and expanded and 5 MiB per file. Hosted limits are 10 MiB and 1 MiB per file. Both allow 500 entries. Only stored and deflated ZIPs are accepted. Common nested archive extensions and embedded ZIP signatures are rejected. No recursive extraction occurs. Dockerfile inspection accepts up to 64 KiB and 2,000 lines. Private repositories and redirects are unsupported.
+- backend/app contains FastAPI routes, Pydantic schemas, configuration, analyzers, services and AI integrations. tests and scripts contain checks.
+- A single process manages temporary files and in-memory records. No database is required. Ordinary sessions expire after one idle hour. Private GitHub snapshots expire after 15 minutes or may disappear during restarts.
+- Local limits are 50 MiB compressed and expanded and 5 MiB per file. Hosted limits are 10 MiB and 1 MiB per file. Both allow 500 entries. Only stored and deflated ZIPs are accepted. Common nested archive extensions and embedded ZIP signatures are rejected. No recursive extraction occurs. Dockerfile inspection accepts up to 64 KiB and 2,000 lines. The public importer rejects redirects and cannot authenticate to private repositories. The dedicated private integration has stricter limits.
 - Use copies without credentials. Hosted code passes through hosting providers. Review installation steps, commands, ignores, ports and base images. Templates may assume npm, Vite dist output, Next standalone output or Debian-based Python. Generic projects need manual edits.

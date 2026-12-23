@@ -75,20 +75,20 @@ export const EngineStatusModal: React.FC<EngineStatusModalProps> = ({
             </div>
           </div>
 
-          {/* Local Ollama Check */}
+          {/* AI provider */}
           <div className="p-4 rounded-xl bg-neutral-50/80 border border-black/10 flex items-start gap-3">
             <div className="mt-0.5 text-[#D71920]">
               <Server className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Local AI Inference</div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">AI provider</div>
               <div className="text-sm font-bold text-black mt-0.5">
-                Ollama · {health?.ollama_model || 'qwen2.5-coder:1.5b'}
+                {health?.ai_provider || 'AI'} {health?.ai_model}
               </div>
               <div className="text-[11px] text-neutral-600 mt-1 font-medium">
-                {health?.ollama_running
-                  ? health.ollama_model_available ? 'Model available locally.' : 'Model missing. Static analysis available.'
-                  : 'Dual Engine: Using static rules fallback. Run "ollama serve".'}
+                {health?.ai_error || (health?.ai_provider === 'groq'
+                  ? 'Groq configured. Request tips to verify access.'
+                  : 'Static analysis available.')}
               </div>
             </div>
           </div>
@@ -130,10 +130,8 @@ export const EngineStatusModal: React.FC<EngineStatusModalProps> = ({
 
         {/* Setup Commands */}
         <div className="p-4 rounded-xl bg-neutral-100 border border-black/10 text-xs font-mono space-y-2">
-          <div className="font-bold text-black uppercase text-[11px]">// Windows PowerShell Setup:</div>
+          <div className="font-bold text-black uppercase text-[11px]">// Local development setup:</div>
           <div className="text-neutral-700 space-y-1 font-medium">
-            <div className="text-black">ollama pull qwen2.5-coder:1.5b</div>
-            <div className="text-black">ollama serve</div>
             <div className="text-[#D71920] font-bold">py -3.12 -m venv .venv; .venv\Scripts\activate</div>
           </div>
         </div>

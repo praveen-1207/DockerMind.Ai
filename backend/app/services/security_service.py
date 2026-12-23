@@ -7,7 +7,8 @@ Detects hardcoded secrets, root user execution, dangerous instructions, and unma
 import re
 from pathlib import Path
 from backend.app.schemas.security import SecurityAuditIssue, SecurityAuditResponse
-from backend.app.services.project_service import get_project_dir
+from backend.app.services.project_service import active_dir, get_project_dir, get_session_dir
+from backend.app.services.confidentiality import scan_project
 
 
 # Secret detection patterns (Values are strictly masked in output)
@@ -44,8 +45,16 @@ SECRET_PATTERNS = [
 
 
 def audit_session_security(session_id: str, dockerfile_text: str = "", dockerignore_text: str = "") -> SecurityAuditResponse:
-    project_dir = get_project_dir(session_id)
-    issues: list[SecurityAuditIssue] = []
+    session = get_session_dir(session_id)
+    project_dir = active_dir(session_id)
+    snapshot = session / "audit.json"
+    if snapshot.is_file():
+        original = SecurityAuditResponse.model_validate_json(snapshot.read_bytes())
+        if not dockerfile_text and not (project_dir / "Dockerfile").is_file():
+            return original
+        issues = [issue for issue in original.issues if issue.rule_id.startswith("CONF-")]
+    else:
+        issues = scan_project(get_project_dir(session_id))
 
     # Read from workspace if not provided
     for name in ("Dockerfile", ".dockerignore"):

@@ -1,5 +1,10 @@
 node_modules/
 .vercel/
+*.pem
+*.p8
+*.key
+github-app*.json
+.dockmind-secrets/
 build/
 dist/
 coverage/

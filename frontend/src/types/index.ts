@@ -1,11 +1,12 @@
 export interface HealthStatus {
   python_version: string;
   python_compatible: boolean;
-  ollama_running: boolean;
-  ollama_model_available: boolean;
-  ollama_model: string;
+  ai_provider?: string;
+  ai_model?: string;
+  ai_error?: string;
   docker_running: boolean;
   static_check_available: boolean;
+  private_import_available: boolean;
   git_available: boolean;
   cpu_arch: string;
   total_memory_mb: number;
@@ -58,6 +59,7 @@ export interface ProjectAnalysisResponse {
   startup_command: string;
   port: number;
   env_variables: string[];
+  private_snapshot: boolean;
   has_dockerfile: boolean;
   has_compose: boolean;
   structure_tree: FileTreeNode[];

@@ -15,6 +15,8 @@ import stat
 import uuid
 from pathlib import Path
 from backend.app.core.config import WORKSPACE_BASE_DIR
+from backend.app.core import private_access
+from backend.app.services.confidentiality import sensitive_file, has_secret
 
 
 
@@ -32,6 +34,17 @@ def owner_key() -> str:
 _reaper_lock = threading.Lock()
 
 
+def expired(folder: Path) -> bool:
+    private = folder / ".private"
+    if private.is_file():
+        return private.stat().st_mtime < time.time() - 900
+    return (folder / ".dockmind-owner").stat().st_mtime < time.time() - 3600
+
+
+def bind_private(folder: Path, grant: private_access.Grant):
+    (folder / ".private").write_text(sha256(grant.model_dump_json().encode()).hexdigest(), encoding="ascii")
+
+
 def expire_workspaces() -> int:
     with _reaper_lock:
         return _scan_workspaces()
@@ -47,7 +60,7 @@ def _scan_workspaces() -> int:
         if (marker.is_file() and not marker.is_symlink() and marker.stat().st_size == 64
                 and re.fullmatch(b"[a-f0-9]{64}", marker.read_bytes())):
             count += 1
-            if marker.stat().st_mtime < time.time() - 3600:
+            if expired(folder):
                 remove_path(folder)
                 count -= 1
     return count
@@ -77,8 +90,13 @@ def get_session_dir(session_id: str) -> Path:
     if (folder.is_symlink() or marker.is_symlink() or not marker.is_file()
             or marker.read_text(encoding="ascii") != owner_key()):
         raise UnknownSession()
-    if marker.stat().st_mtime < time.time() - 3600:
+    if expired(folder):
         raise UnknownSession()
+    private = folder / ".private"
+    if private.exists():
+        digest = private.read_text(encoding="ascii")
+        if not any(sha256(g.model_dump_json().encode()).hexdigest() == digest for g in private_access.allowed()):
+            raise UnknownSession()
     marker.touch()
     return folder
 
@@ -86,6 +104,15 @@ def get_session_dir(session_id: str) -> Path:
 def get_project_dir(session_id: str) -> Path:
     """Returns the repo/code folder for a session."""
     return get_session_dir(session_id) / "repo"
+
+
+def generated_dir(session_id: str) -> Path:
+    return get_session_dir(session_id) / "generated"
+
+
+def active_dir(session_id: str) -> Path:
+    generated = generated_dir(session_id)
+    return generated if (generated / "Dockerfile").is_file() else get_project_dir(session_id)
 
 
 def remove_path(path: Path):
@@ -135,6 +162,8 @@ def build_file_tree(dir_path: Path, max_depth: int = 4, current_depth: int = 0) 
     try:
         entries = sorted(dir_path.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))
         for entry in entries:
+            if sensitive_file(Path(entry.name)) or has_secret(entry.name):
+                continue
             if entry.name in ignored_names or entry.name.startswith("."):
                 continue
 

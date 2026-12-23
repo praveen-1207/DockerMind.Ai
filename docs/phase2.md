@@ -10,7 +10,7 @@
 
 | Status | Environment | Behavior |
 | --- | --- | --- |
-| VERIFIED | Local | Loopback Express on 3000 proxies to Uvicorn on 8001. Use [Windows setup](../README.md). Offline static analysis, optional loopback Ollama and the Docker info probe are available. Image execution remains disabled. |
+| VERIFIED | Local | Loopback Express on 3000 proxies to Uvicorn on 8001. Use [Windows setup](../README.md). Offline static analysis, the Docker info probe are available. Image execution remains disabled. |
 | FIXED | Private staging | The [Render Blueprint](../render.yaml) uses DEMO_MODE=true for mandatory Access and build restrictions. RENDER=true without demo mode now fails startup. Enabling DEMO_BUILDS_ENABLED in hosted mode fails startup. Hosted health skips local engine probes. |
 | BLOCKED | Public production | No approved launch, live identity or capacity evidence, durable sessions, isolated build workers or comprehensive runtime security tests. The private service must retain the allowlist. |
 
@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | FIXED | backend/app/core/config.py, core/demo_access.py, main.py, backend/.env.example | Fail-closed Render settings, validation, assertion handling, hosted CORS, body deadlines, capacity and storage responses |
 | FIXED | backend/app/services/project_service.py, verification_service.py, docker_build_service.py | Cleanup after marker failure, nested archive restrictions and hosted build gate |
-| FIXED | backend/app/api/routes/build.py, health.py, backend/app/ai/error_analyzer.py, fix_generator.py, ollama_client.py | Bound edits and previews, prevent duplicate diagnosis, disable hosted engine probes and organize the inference lock |
+| FIXED | backend/app/api/routes/build.py, health.py, backend/app/ai/error_analyzer.py, fix_generator.py | Bound edits and previews, prevent duplicate diagnosis, disable hosted engine probes and organize the inference lock |
 | FIXED | render.yaml, backend/requirements.txt, backend/constraints.txt | Uvicorn connection limits and pinned runtime resolution |
 | FIXED | frontend/package.json, package-lock.json, src/components/HeroSection.tsx | Remove unused direct autoprefixer and esbuild declarations, show hosted ZIP limit |
 | VERIFIED | frontend/vercel.ts, frontend/vite.config.ts | Existing configuration retained. The app has one page and in-memory stages. Refresh returns to input. |
@@ -48,7 +48,6 @@ Run from the repository root after installing the pinned requirements and fronte
 | VERIFIED | Archive and failure fixtures | Traversal, links, reserved names, oversized expanded data, nested ZIP content, invalid URLs, mock redirects, oversized GitHub metadata, expiration, storage failure, full and busy admission all passed. No imported code executed. |
 | VERIFIED | pip check, pip list --outdated and pip-audit on pip freeze of the clean runtime | No broken requirements or known advisories among 23 resolved runtime packages. Only pip itself appeared outdated. The scanner installation timed out once and passed on retry in a separate environment. Runtime versions are pinned without artifact hashes. |
 | VERIFIED | npm.cmd audit and npm.cmd ls --all in the clean frontend copy | Zero known advisories and consistent dependency tree. The initial outdated check listed 10 updates including the subsequently removed direct autoprefixer dependency. Deferred unrelated upgrades including Express 5. |
-| VERIFIED | Local Ollama | Two concurrently submitted requests returned valid JSON in 8.03 seconds combined. Ollama reported 1.2 GB loaded, CPU execution and a 4096-token context. Tests verified serialized inference, timeout, invalid output, missing model service, oversized prompt clipping, unseen snippet rejection and exact single-file edits. |
 | NOT TESTED | AI repair correctness | A syntactically valid recommendation may be wrong. Human review is mandatory. No generated repair was executed. |
 | BLOCKED | Docker | CLI 29.6.1 selected desktop-linux. Its named pipe was absent. Docker Desktop was offline, com.docker.service stopped and WSL 2 docker-desktop stopped. This explains missing connectivity but does not diagnose a startup fault. |
 
@@ -68,7 +67,7 @@ The inventory includes transitive packages. Advisory coverage depends on publish
 
 **VERIFIED** A local Windows Python process reached 65.74 MiB peak working set after the signed smoke check, and 68.73 MiB after creating and extracting a synthetic 10,448,882-byte archive. Cumulative CPU time was 1.47 seconds, including fixture generation. This was a single process on local hardware.
 
-**NOT TESTED** The [Render Free plan](https://render.com/docs/compute-plans) has 0.1 CPU and 512 MB. [Free service limitations](https://render.com/docs/free) include ephemeral storage and idle spin-down after 15 minutes. Local measurements cannot predict hosted latency or peak load. Keep Ollama off this tier. Check provider limits for request size, proxy timeout and cold starts. Place rate limits upstream and monitor resource usage before admitting testers.
+**NOT TESTED** The [Render Free plan](https://render.com/docs/compute-plans) has 0.1 CPU and 512 MB. [Free service limitations](https://render.com/docs/free) include ephemeral storage and idle spin-down after 15 minutes. Local measurements cannot predict hosted latency or peak load. Check provider limits for request size, proxy timeout and cold starts. Place rate limits upstream and monitor resource usage before admitting testers.
 
 ## Hosted checklist after approval
 

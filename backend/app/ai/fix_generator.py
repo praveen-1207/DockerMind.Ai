@@ -7,7 +7,7 @@ Enforces maximum 3 attempts per session.
 import difflib
 from pathlib import Path
 from backend.app.core.config import MAX_AI_FIX_ATTEMPTS
-from backend.app.services.project_service import get_project_dir, get_session_dir
+from backend.app.services.project_service import active_dir, generated_dir, get_session_dir
 
 
 def generate_diff(original_text: str, new_text: str, filename: str = "Dockerfile") -> str:
@@ -36,7 +36,7 @@ def apply_surgical_fix(
     """
     if target_file != "Dockerfile" or full_replacement or not original_snippet.strip():
         return False, "", "Only exact Dockerfile edits are supported."
-    file_path = get_project_dir(session_id) / "Dockerfile"
+    file_path = active_dir(session_id) / "Dockerfile"
     if file_path.is_symlink() or not file_path.is_file():
         return False, "", "Dockerfile unavailable."
     try:
@@ -49,7 +49,9 @@ def apply_surgical_fix(
         diff = generate_diff(current, updated, target_file)
         backup = get_session_dir(session_id) / "Dockerfile.bak"
         backup.write_text(current, encoding="utf-8")
-        file_path.write_text(updated, encoding="utf-8")
+        output = generated_dir(session_id)
+        output.mkdir(exist_ok=True, mode=0o700)
+        (output / "Dockerfile").write_text(updated, encoding="utf-8")
         return True, diff, "Fix applied."
     except (OSError, UnicodeError):
         return False, "", "Unable to update Dockerfile."

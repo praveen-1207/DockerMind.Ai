@@ -6,6 +6,7 @@ import { CodeViewer } from './CodeViewer';
 
 interface ConfigurationSectionProps {
   config: DockerConfigResponse | null;
+  privateSnapshot?: boolean;
   onProceedToAudit: () => void;
   onBack: () => void;
   onReconfigure: (options: {
@@ -18,6 +19,7 @@ interface ConfigurationSectionProps {
 
 export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
   config,
+  privateSnapshot,
   onProceedToAudit,
   onBack,
   onReconfigure,
@@ -145,6 +147,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
             <label className="flex items-center gap-2.5 text-neutral-800 hover:text-black cursor-pointer select-none font-medium">
               <input
                 type="checkbox"
+                disabled={privateSnapshot}
                 checked={nonRoot}
                 onChange={(e) => setNonRoot(e.target.checked)}
                 className="rounded border-black/20 text-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"

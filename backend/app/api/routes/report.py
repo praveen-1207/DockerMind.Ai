@@ -49,6 +49,8 @@ def download_docker_bundle(session_id: str):
             media_type="application/zip",
             headers={"Content-Disposition": f"attachment; filename=dockmind-docker-config-{session_id}.zip"},
         )
+    except ValueError:
+        raise HTTPException(422, "Configuration requires review before download.")
     except FileNotFoundError:
         raise HTTPException(404, "Unknown or expired project.")
     except Exception as e:

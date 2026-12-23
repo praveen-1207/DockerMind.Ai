@@ -9,6 +9,12 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.12"
+      - key: AI_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
       - key: DEMO_MODE
         value: "true"
       - key: DEMO_BUILDS_ENABLED

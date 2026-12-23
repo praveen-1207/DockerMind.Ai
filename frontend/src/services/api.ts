@@ -14,7 +14,7 @@ async function apiFetch(path: string, options: RequestInit = {}) {
   const response = await fetch(path, { ...options, signal: AbortSignal.timeout(90000) });
   if (response.status === 401 || response.redirected) throw new Error('Sign in through Cloudflare Access and retry.');
   if (response.status === 413) throw new Error('Request exceeds the upload limit.');
-  if (response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+  if (response.ok && response.status !== 204 && !response.headers.get('content-type')?.includes('application/json')) {
     throw new Error('API returned an unexpected response. Check the deployment route.');
   }
   return response;
@@ -66,6 +66,17 @@ export async function uploadProjectZip(file: File): Promise<UploadResponse> {
     throw new Error(err.detail || 'Upload failed');
   }
   return res.json();
+}
+
+export async function requestAdvice(sessionId: string): Promise<string> {
+  const res = await apiFetch('/api/project/advice', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.detail || 'AI unavailable');
+  return result.advice;
 }
 
 export async function analyzeProject(sessionId: string): Promise<ProjectAnalysisResponse> {
@@ -199,4 +210,27 @@ export async function fetchFinalReport(buildId: string): Promise<FinalReportResp
 
 export function getDownloadZipUrl(sessionId: string): string {
   return `/api/report/${sessionId}/download-zip`;
+}
+
+export async function listPrivateRepositories(): Promise<{ id: number; name: string }[]> {
+  const response = await apiFetch('/api/github/repositories', {cache: 'no-store'});
+  if (!response.ok) throw new Error('Repository list unavailable.');
+  return response.json();
+}
+
+export async function connectPrivateRepository(id: number) {
+  const response = await apiFetch('/api/github/connect', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({repository_id: id}),
+  });
+  if (!response.ok) throw new Error('Repository unavailable.');
+  const url = new URL((await response.json()).authorize);
+  if (url.origin !== 'https://github.com' || url.pathname !== '/login/oauth/authorize'
+      || url.username || url.password) throw new Error('Invalid authorization destination.');
+  window.location.assign(url.href);
+}
+
+export async function deleteWorkspace(id: string) {
+  const response = await apiFetch('/api/project/' + encodeURIComponent(id), {method: 'DELETE'});
+  if (!response.ok && response.status !== 404) throw new Error('Workspace removal failed.');
 }

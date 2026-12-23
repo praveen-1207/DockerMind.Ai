@@ -106,7 +106,8 @@ Choose **New → Blueprint**, connect the reviewed repository and branch, select
 | Render dashboard | DEMO_ALLOWED_EMAILS | Comma-separated exact invited addresses |
 | Render platform | RENDER, PORT | Provider supplied. Do not override. |
 | Vercel build | RENDER_API_ORIGIN | Assigned HTTPS Render origin, such as https://dockmind-api-xxxx.onrender.com, without /api |
-| Leave unset on hosts | OLLAMA_HOST, OLLAMA_MODEL, DOCKMIND_WORKSPACE_DIR, DEMO_BUILD_KILL_SWITCH_FILE | No laptop connections or shared directories needed |
+| Render AI | AI_PROVIDER=groq, GROQ_MODEL=openai/gpt-oss-120b, GROQ_API_KEY as a backend secret |
+| Leave unset on hosts | DOCKMIND_WORKSPACE_DIR, DEMO_BUILD_KILL_SWITCH_FILE | No laptop connections or shared directories needed |
 
 The three manual Render fields use sync: false. Check their presence again when updating an existing service. Keep Access configuration off Vercel. Never use VITE_ for credentials. The Render origin is routing configuration and cannot serve as a secret. The backend itself enforces Access. Hosted CORS does not grant browser origins. All browser API calls must use same-origin /api paths.
 
@@ -134,7 +135,7 @@ curl.exe -sS -i "$api/api/health"
 | --- | --- | --- |
 | 1 | Visit staging / while signed out, then sign in as A and reload | Login challenge or denial first. After login the app renders, CSS and JS load, and no access error appears. |
 | 2 | Check direct Render /api/health and anonymous default Vercel /api/health | Render returns 401 JSON. Vercel denies access or requires provider login. Neither returns protected data. |
-| 3 | Open /api/health through the authenticated custom hostname | 200 JSON with static_check_available=false, docker_running=false and ollama_running=false. HTML or a login redirect fails. |
+| 3 | Open /api/health through the authenticated custom hostname | 200 JSON with static_check_available=false, docker_running=false and ai_provider=groq. HTML or a login redirect fails. |
 | 4 | Correlate login with Access logs. Test an excluded email and sign out | Only the invited identity reaches protected data. A fresh signed-out request is challenged. Verify ownership again in test 12. |
 | 5 | Check direct Render / and the Render dashboard health state | 200 JSON with status online and expected Python series. Provider health also passes. |
 | 6 | Upload app.zip and continue to analysis | Upload returns a new session. Analysis identifies Python and shows main.py and requirements.txt. |

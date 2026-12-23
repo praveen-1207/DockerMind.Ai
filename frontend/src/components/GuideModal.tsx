@@ -16,7 +16,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
     setTimeout(() => setCopied(null), 2000);
   };
 
-  const psCode = `py -3.12 -m venv .venv\n.venv\\Scripts\\activate\npip install -r backend/requirements.txt\nollama pull qwen2.5-coder:1.5b\nnpm --prefix frontend ci\nnpm run dev`;
+  const psCode = `py -3.12 -m venv .venv\n.venv\\Scripts\\activate\npip install -r backend/requirements.txt\nnpm --prefix frontend ci\nnpm run dev`;
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Setup guide" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-fade-in">
@@ -42,7 +42,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
           <div>
             <div className="text-black font-bold uppercase mb-1">// Zero-Cost Guarantee</div>
             <p className="text-neutral-600">
-              Operates 100% free of paid API keys. AI processing runs on your local CPU via Ollama with Qwen2.5-Coder 1.5B.
+              Static analysis works offline. Optional Docker tips use Groq through the backend.
             </p>
           </div>
 

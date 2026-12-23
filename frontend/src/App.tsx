@@ -22,6 +22,8 @@ import {
   requestAutoFix,
   fetchFinalReport,
 } from './services/api';
+import { PrivateRepository } from './components/PrivateRepository';
+import { deleteWorkspace } from './services/api';
 import { Navbar } from './components/Navbar';
 import { EngineStatusModal } from './components/EngineStatusModal';
 import { GuideModal } from './components/GuideModal';
@@ -100,6 +102,23 @@ export default function App() {
 
   useEffect(() => {
     loadHealth();
+    const result = window.location.hash;
+    if (!result.startsWith('#github-')) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    const match = /^#github-project=([a-f0-9]{32})$/.exec(result);
+    if (!match) {
+      setGeneralError('Private import failed. Check GitHub access, repository limits and authorization expiry.');
+      return;
+    }
+    setLoading(true);
+    analyzeProject(match[1]).then(data => {
+      if (!data.private_snapshot) throw new Error();
+      setSessionId(data.session_id);
+      setAnalysisData(data);
+      setActiveStage('analyzed');
+      setMaxUnlockedStage('analyzed');
+    }).catch(() => setGeneralError('Private session unavailable. Reconnect to GitHub.'))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
@@ -397,7 +416,20 @@ export default function App() {
         )}
 
         {/* Top Segmented Stage Stepper (Always accessible to switch between completed screens) */}
-        {sessionId && (
+        {sessionId && analysisData?.private_snapshot && (
+          <aside className="mx-auto max-w-4xl p-4 rounded-xl border my-4 text-sm">
+            Private snapshot. Source discarded. File names and dependencies withheld.
+            Template commands are assumptions. Session expires after 15 minutes.
+            <button className="ml-3 underline" disabled={loading} onClick={async () => {
+              if (!window.confirm('Remove the temporary analysis and generated files?')) return;
+              try {
+                await deleteWorkspace(sessionId);
+                handleReset();
+              } catch { setGeneralError('Unable to remove the session. Retry shortly.'); }
+            }}>Remove workspace</button>
+          </aside>
+        )}
+        {sessionId && !analysisData?.private_snapshot && (
           <ProgressTracker
             currentStage={activeStage}
             maxUnlockedStage={maxUnlockedStage}
@@ -407,6 +439,7 @@ export default function App() {
 
         {/* DEDICATED STAGE VIEW (Only the currently selected stage is active!) */}
         <div className="flex-1 flex flex-col justify-center">
+          {activeStage === 'input' && health?.private_import_available && <PrivateRepository disabled={loading} />}
           {activeStage === 'input' && (
             <HeroSection
               onVerifyUrl={handleVerifyUrl}
@@ -434,7 +467,7 @@ export default function App() {
             <AnalysisSection
               data={analysisData}
               onProceedToConfig={handleGenerateConfig}
-              onBack={() => setActiveStage('verified')}
+              onBack={() => analysisData.private_snapshot ? handleReset() : setActiveStage('verified')}
               loading={loading}
             />
             </>
@@ -443,6 +476,7 @@ export default function App() {
           {activeStage === 'configured' && configData && (
             <ConfigurationSection
               config={configData}
+              privateSnapshot={analysisData?.private_snapshot}
               onProceedToAudit={() => handleRunSecurityAudit()}
               onBack={() => setActiveStage('analyzed')}
               onReconfigure={handleGenerateConfig}
@@ -506,7 +540,7 @@ export default function App() {
           <div className="flex flex-wrap justify-center items-center gap-2 text-neutral-600 font-medium">
             <span>PYTHON 3.12</span>
             <span className="text-neutral-300">·</span>
-            <span>OLLAMA QWEN2.5-CODER</span>
+            <span>{health?.ai_provider?.toUpperCase() || 'AI'}</span>
             <span className="text-neutral-300">·</span>
             <span>NOTHING WHITE EDITION</span>
           </div>

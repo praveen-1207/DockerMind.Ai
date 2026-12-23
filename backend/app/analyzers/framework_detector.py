@@ -44,6 +44,8 @@ def detect_framework(project_dir: Path) -> tuple[str, str]:
 
             if "next" in deps:
                 return (lang, "Next.js")
+            if "express" in deps and str(scripts.get("start", "")).startswith(("node ", "npm run server")):
+                return (lang, "Express")
             if "vite" in deps or (project_dir / "vite.config.ts").is_file() or (project_dir / "vite.config.js").is_file():
                 if "react" in deps:
                     return (lang, "React (Vite)")

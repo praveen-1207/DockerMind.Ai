@@ -11,7 +11,6 @@ Ready for local analysis. The restricted demo is a deployment candidate pending 
 | Frontend | READY | Clean install, type check, build and Chrome workflow |
 | Backend | READY | Tested locally for single-worker static use |
 | Docker | BLOCKED | Engine unavailable. There is no isolated build implementation. |
-| AI | NEEDS ATTENTION | Local model returned JSON. End-to-end patch quality remains unverified. |
 | Security | NEEDS ATTENTION | Require edge controls, multi-user hosted verification and resource testing |
 | Configuration | NEEDS ATTENTION | Actual domain, Access settings and service origin required |
 | Testing | NEEDS ATTENTION | Local suites pass. Live authentication, load, browser accessibility and runtime image tests remain. |
@@ -20,7 +19,7 @@ Ready for local analysis. The restricted demo is a deployment candidate pending 
 
 ## Findings and changes
 
-The original React/Vite app used Express to launch Python and proxy relative requests. It had no database or hosted routing. FastAPI used temporary directories, Git checkout, static generators and local Ollama. Docker builds were already gated. The former simulator printed untrusted content, claimed image operations and could indicate success without validation.
+The original React/Vite app used Express to launch Python and proxy relative requests. It had no database or hosted routing. FastAPI used temporary directories, Git checkout, static generators. Docker builds were already gated. The former simulator printed untrusted content, claimed image operations and could indicate success without validation.
 
 - Session lookup reduced arbitrary strings to basenames. Git checkout could bring links into file operations. The archive path check used string prefixes, lacked per-file enforcement and left failed imports behind. Workspace IDs now require a complete random identifier and owner marker. Public GitHub imports use bounded HTTPS snapshots. The ZIP checks reject traversal, unsupported compression, links, duplicates, oversized entries and excessive counts. Failed imports clean up. Idle expiry and capacity checks limit storage.
 - The model previously selected a filesystem target and apply could regenerate a different suggestion. The API now checks the project and failed check, caches the preview and only accepts one exact Dockerfile match. Loopback-only inference has a deadline, response and context limits and serialized execution. Static findings come solely from rules.
@@ -46,7 +45,6 @@ Use the exact setup and test sequence in [README](../README.md). Commands below 
 | Production assets | npm.cmd run build | PASS 1,676 modules. Main JS 400.81 kB, 116.34 kB gzip. |
 | Dependency tree and advisories | npm.cmd --prefix frontend ls --depth=0 and npm.cmd audit in frontend | PASS zero reported vulnerabilities. No equivalent Python advisory scan performed. |
 | GitHub | Direct async import_public_repo call with octocat/Hello-World in temporary storage | PASS public metadata and archive |
-| Ollama | check_health and query_ollama with a synthetic JSON prompt | PASS installed qwen2.5-coder:1.5b returned valid JSON |
 | Docker | check_health using docker info | UNAVAILABLE. Missing CLI and timeout behavior tested separately. |
 | Production gating | Parsed render.yaml, supplied synthetic Access settings in an isolated TestClient process | PASS root 200, unauthenticated health, docs and OpenAPI 401 |
 | Vercel config | tsx import of vercel.ts with a sample RENDER_API_ORIGIN | PASS matching /api rewrite. Provider build unverified. |
@@ -103,7 +101,7 @@ The backend command above ran every Python case. The frontend command ran the fi
 
 ## Release sequence
 
-Follow [the provider instructions](deployment.md) in order. Verify both providers use the reviewed files. Configure Cloudflare Access and Render before building Vercel. Test successful login, logout, a rejected user, tenant separation, body limits, timeouts and cold starts through the real hostname. Add edge quotas, review telemetry and retention, audit Python advisories and exercise concurrent imports on the target memory limit. The application is single-process and has no persistent job system. Do not open Docker or Ollama to the network.
+Follow [the provider instructions](deployment.md) in order. Verify both providers use the reviewed files. Configure Cloudflare Access and Render before building Vercel. Test successful login, logout, a rejected user, tenant separation, body limits, timeouts and cold starts through the real hostname. Add edge quotas, review telemetry and retention, audit Python advisories and exercise concurrent imports on the target memory limit. The application is single-process and has no persistent job system. Do not open Docker to the network.
 
 ## File inventory against 3d2b579
 
@@ -115,7 +113,6 @@ A denotes added files and M denotes edits. This report is also new.
 - M backend/.env.example
 - M backend/app/ai/error_analyzer.py
 - M backend/app/ai/fix_generator.py
-- M backend/app/ai/ollama_client.py
 - M backend/app/analyzers/node_analyzer.py
 - M backend/app/api/routes/analysis.py
 - M backend/app/api/routes/build.py

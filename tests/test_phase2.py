@@ -1,7 +1,6 @@
 """Offline production-policy, resource, import and model contract tests."""
 import asyncio
 import io
-import json
 import os
 import subprocess
 import sys
@@ -15,7 +14,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from backend.app import main
-from backend.app.ai import error_analyzer, ollama_client
+from backend.app.ai import error_analyzer, provider
 from backend.app.ai.fix_generator import apply_surgical_fix
 from backend.app.services import github_service, project_service
 from backend.app.services.verification_service import validate_and_extract_zip, validate_github_url
@@ -118,44 +117,25 @@ class PhaseTwo(unittest.TestCase):
         for target, before in [("README", "USER old"), ("Dockerfile", "missing")]:
             self.assertFalse(apply_surgical_fix(sid, target, before, "USER new")[0])
         self.assertTrue(apply_surgical_fix(sid, "Dockerfile", "USER old", "USER new")[0])
-        self.assertEqual(file.read_text(), "FROM example\nUSER new\n")
+        self.assertEqual(file.read_text(), "FROM example\nUSER old\n")
+        self.assertEqual((folder / "generated" / "Dockerfile").read_text(), "FROM example\nUSER new\n")
         self.assertFalse(apply_surgical_fix(sid, "Dockerfile", "USER old", "USER new")[0])
 
-    def test_ungrounded_model_edit_falls_back(self):
-        answer = dict(error_summary="summary", root_cause="cause", explanation="advice",
-                      affected_file="Dockerfile", original_snippet="unseen", replacement_snippet="different")
-        status = {"running": True, "target_model_installed": True}
-        with patch.object(error_analyzer, "check_ollama_status", return_value=status), patch.object(
-            error_analyzer, "query_ollama", return_value=(True, json.dumps(answer))
-        ) as model:
-            result = asyncio.run(error_analyzer.analyze_build_error("x" * 60000 + "unseen", ["error"], "fixture"))
-            self.assertLess(len(model.call_args.args[0]), 8000)
-            self.assertIn("Static", result["engine"])
-            self.assertFalse(result["replacement_snippet"])
+    def test_static_diagnosis_does_not_propose_ungrounded_edits(self):
+        result = asyncio.run(error_analyzer.analyze_build_error("FROM scratch", ["error: unknown"], "fixture"))
+        self.assertIn("Static", result["engine"])
+        self.assertFalse(result["replacement_snippet"])
 
-    def test_model_timeout_and_serialization(self):
-        active = peak = 0
-
-        async def answer(*args, **kwargs):
-            nonlocal active, peak
-            active += 1
-            peak = max(active, peak)
-            try:
-                await asyncio.sleep(.03)
-                return httpx.Response(200, json={"response": "{}"})
-            finally:
-                active -= 1
-
+    def test_busy_provider_rejects_duplicate(self):
         async def exercise():
-            with patch.object(ollama_client, "_inference", asyncio.Lock()), patch.object(
-                httpx.AsyncClient, "post", side_effect=answer
-            ):
-                responses = await asyncio.gather(*(ollama_client.query_ollama("test") for _ in range(2)))
-                self.assertTrue(all(ok for ok, _ in responses))
-                self.assertEqual(peak, 1)
-                with patch.object(ollama_client, "OLLAMA_REQUEST_TIMEOUT", .01):
-                    ok, msg = await ollama_client.query_ollama("test")
-                    self.assertFalse(ok)
-                    self.assertIn("timed out", msg)
+            lock = asyncio.Lock()
+            with patch.object(provider, "_lock", lock), patch.multiple(
+                provider.config, AI_PROVIDER="groq", GROQ_API_KEY="synthetic", AI_ERROR=""
+            ), patch.object(httpx.AsyncClient, "post") as post:
+                async with lock:
+                    ok, message = await provider.query_advice("test")
+                self.assertFalse(ok)
+                self.assertIn("busy", message)
+                post.assert_not_called()
 
         asyncio.run(exercise())

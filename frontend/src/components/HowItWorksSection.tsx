@@ -20,9 +20,7 @@ py -3.12 -m venv .venv
 # 3. Install tested compatible dependencies
 pip install -r backend/requirements.txt
 
-# 4. Pull lightweight local Ollama model (CPU-optimized for Intel i5)
-ollama pull qwen2.5-coder:1.5b
-# Run ollama serve separately if needed
+# 4. Install frontend dependencies
 npm --prefix frontend ci
 
 # 5. Launch DockMind AI full-stack application
@@ -38,9 +36,7 @@ source .venv/bin/activate
 # 3. Install pinned dependencies
 pip install -r backend/requirements.txt
 
-# 4. Start local Ollama model
-ollama pull qwen2.5-coder:1.5b
-# Run ollama serve separately if needed
+# 4. Install frontend dependencies
 npm --prefix frontend ci
 
 # 5. Launch DockMind AI server
@@ -65,9 +61,9 @@ npm run dev`;
             <div className="w-8 h-8 rounded-lg bg-blue-600/20 text-blue-400 flex items-center justify-center mb-3 border border-blue-500/20">
               <Cpu className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-semibold text-white mb-1.5">CPU-First Local AI</h3>
+            <h3 className="text-sm font-semibold text-white mb-1.5">Optional Groq tips</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Powered by Ollama with Qwen2.5-Coder 1.5B running on local Intel CPU threads without requiring NVIDIA GPUs or cloud credits.
+              Static analysis works offline. Optional Docker tips use Groq through the backend.
             </p>
           </div>
 

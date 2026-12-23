@@ -94,7 +94,7 @@ class CloudflareAccessVerifier:
 
         return {
             "email": normalized_email,
-            "sub": str(claims.get("sub", "")),
+            "sub": claims.get("sub") if isinstance(claims.get("sub"), str) else "",
         }
 
     async def _get_signing_key(self, key_id: str) -> Any:

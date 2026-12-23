@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { ProjectAnalysisResponse, FileTreeNode } from '../types';
 
+import { requestAdvice } from '../services/api';
+
 interface AnalysisSectionProps {
   data: ProjectAnalysisResponse | null;
   onProceedToConfig: (overrides: { port?: number; startupCommand?: string }) => void;
@@ -74,6 +76,8 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
   const [customStartupCmd, setCustomStartupCmd] = useState(data?.startup_command ?? '');
   const [isEditing, setIsEditing] = useState(false);
   const [depSearch, setDepSearch] = useState('');
+  const [advice, setAdvice] = useState('');
+  const [pending, setPending] = useState(false);
   if (!data) return null;
 
   const filteredDeps = data.dependencies.filter((d) =>
@@ -89,6 +93,23 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
 
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
+      {!data.private_snapshot && (
+        <div className="mb-5 rounded-xl border border-black/10 p-4 text-sm">
+          <button disabled={pending} className="font-bold underline cursor-pointer" onClick={async () => {
+            setPending(true);
+            setAdvice('');
+            try {
+              setAdvice(await requestAdvice(data.session_id));
+            } catch (error) {
+              setAdvice(error instanceof Error ? error.message : 'AI unavailable');
+            } finally {
+              setPending(false);
+            }
+          }}>{pending ? 'Requesting tips...' : 'Get AI Docker security tips'}</button>
+          <p className="text-xs text-neutral-600">Only the language category may go to the configured AI provider. Verify suggestions before use.</p>
+          <p role="status" className="whitespace-pre-wrap break-words">{advice}</p>
+        </div>
+      )}
       {/* Stage Header */}
       <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
@@ -169,6 +190,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
             </div>
             <button
               type="button"
+              hidden={data.private_snapshot}
               onClick={() => setIsEditing(!isEditing)}
               className="text-xs font-mono font-bold text-[#D71920] hover:text-black flex items-center gap-1 cursor-pointer transition-colors"
             >
@@ -225,7 +247,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
               {data.structure_tree.length > 0 ? (
                 data.structure_tree.map((node) => <TreeNode key={node.path} node={node} />)
               ) : (
-                <div className="text-xs font-mono text-neutral-400 italic">No files available</div>
+                <div className="text-xs font-mono text-neutral-400 italic">{data.private_snapshot ? 'Private file names withheld' : 'No files available'}</div>
               )}
             </div>
           </div>
@@ -260,7 +282,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
                 ))
               ) : (
                 <div className="text-xs font-mono text-neutral-400 italic py-2">
-                  {data.dependencies.length === 0 ? 'No external dependencies detected' : 'No matching dependencies'}
+                  {data.private_snapshot ? 'Private dependencies withheld' : data.dependencies.length === 0 ? 'No external dependencies detected' : 'No matching dependencies'}
                 </div>
               )}
             </div>

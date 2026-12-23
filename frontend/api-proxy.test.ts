@@ -141,3 +141,13 @@ test('API client rejects an HTML fallback on the API route', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response('<html/>'));
   await assert.rejects(fetchHealth(), /deployment route/);
 });
+
+test('private selection submits only the approved ID and rejects unexpected destinations', async (t) => {
+  const { connectPrivateRepository } = await import('./src/services/api.ts');
+  const mock = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({authorize: 'https://unrelated.invalid/login/oauth/authorize'}));
+  await assert.rejects(connectPrivateRepository(42), /Invalid authorization destination/);
+  const [url, init] = mock.mock.calls[0].arguments as unknown as [string, RequestInit];
+  assert.equal(url, '/api/github/connect');
+  assert.deepEqual(JSON.parse(String(init.body)), {repository_id: 42});
+});

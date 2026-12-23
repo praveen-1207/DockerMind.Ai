@@ -16,7 +16,8 @@ from backend.app.services.project_service import UnknownSession, principal, expi
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from backend.app.api.routes import repository, analysis, configuration, security, build, report, health
+from backend.app.core import private_access
+from backend.app.api.routes import github, repository, analysis, configuration, security, build, report, health
 from backend.app.core.config import MAX_REPO_SIZE_MB, REQUIRE_CLOUDFLARE_ACCESS
 from backend.app.core.demo_access import (
     AccessVerificationUnavailable,
@@ -27,6 +28,11 @@ from backend.app.core.demo_access import (
 # Strictly verify Python 3.12 compatibility
 if sys.version_info[:2] != (3, 12):
     print(f"CRITICAL WARNING: DockMind AI requires Python 3.12. Running on Python {sys.version}")
+
+if private_access.settings:
+    # Uvicorn otherwise records callback authorization codes in request targets.
+    logging.getLogger("uvicorn.access").disabled = True
+
 
 class BodyLimit:
     def __init__(self, app):
@@ -55,7 +61,8 @@ class BodyLimit:
 
 async def reap_idle_projects():
     while True:
-        await asyncio.sleep(300)
+        await asyncio.sleep(60)
+        github.prune_connections()
         try:
             await run_in_threadpool(expire_workspaces)
         except OSError:
@@ -119,7 +126,15 @@ app.add_middleware(
 
 @app.middleware("http")
 async def require_cloudflare_access(request, call_next):
-    if not REQUIRE_CLOUDFLARE_ACCESS and request.method == "POST":
+    response = await authorize_request(request, call_next)
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+async def authorize_request(request, call_next):
+    if not REQUIRE_CLOUDFLARE_ACCESS and request.method in {"POST", "DELETE"}:
         origin = request.headers.get("origin")
         port = os.environ.get("PORT", "3000")
         if origin and origin not in {f"http://localhost:{port}", f"http://127.0.0.1:{port}",
@@ -135,7 +150,14 @@ async def require_cloudflare_access(request, call_next):
             )
         try:
             identity = await verify_access_assertion(assertion)
-            principal.set(identity["email"])
+            if private_access.settings:
+                if not isinstance(identity.get("sub"), str) or not identity["sub"]:
+                    raise InvalidAccessAssertion("Missing identity.")
+                private_access.email.set(identity["email"])
+                private_access.subject.set(identity["sub"])
+                principal.set(identity["email"] + "\0" + identity["sub"])
+            else:
+                principal.set(identity["email"])
         except InvalidAccessAssertion:
             return JSONResponse(
                 status_code=401,
@@ -155,7 +177,7 @@ async def require_cloudflare_access(request, call_next):
 
 
 async def dispatch_request(request, call_next):
-    if request.scope["path"].rstrip("/") in {"/api/project/upload", "/api/repository/verify"}:
+    if request.scope["path"].rstrip("/") in {"/api/project/upload", "/api/repository/verify", "/api/github/callback"}:
         if imports.locked():
             return JSONResponse({"detail": "Import busy. Retry shortly."}, 429)
         async with imports:
@@ -164,11 +186,11 @@ async def dispatch_request(request, call_next):
             response = await call_next(request)
     else:
         response = await call_next(request)
-    response.headers["Cache-Control"] = "private, no-store"
     return response
 
 
 # Include API Routers
+app.include_router(github.router)
 app.include_router(repository.router)
 app.include_router(analysis.router)
 app.include_router(configuration.router)

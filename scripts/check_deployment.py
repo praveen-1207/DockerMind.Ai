@@ -85,7 +85,7 @@ def verify(github: bool):
                     "Access-Control-Request-Method": "GET"}).status_code == 401
                 client.headers.update(identity())
                 health = client.get("/api/health").raise_for_status().json()
-                assert not health["static_check_available"] and not health["ollama_running"]
+                assert not health["static_check_available"] and health["ai_provider"] in {"groq", "static"}
                 assert client.get("/docs").status_code == 404
                 rejected = client.post("/api/project/upload", files={"file": ("large.zip", oversized_project())})
                 assert rejected.status_code == 413 and "session_id" not in rejected.json()
