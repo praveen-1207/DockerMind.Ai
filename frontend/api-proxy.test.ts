@@ -38,13 +38,12 @@ async function close(server: http.Server): Promise<void> {
 }
 
 async function startProxy(
-  requireAccessAssertion: boolean,
   upstream: http.RequestListener,
 ) {
   const upstreamServer = http.createServer(upstream);
   const upstreamPort = await listen(upstreamServer);
   const app = express();
-  app.use('/api', createApiProxyMiddleware(upstreamPort, requireAccessAssertion));
+  app.use('/api', createApiProxyMiddleware(upstreamPort));
   const proxyServer = http.createServer(app);
   const proxyPort = await listen(proxyServer);
 
@@ -59,7 +58,7 @@ async function startProxy(
 
 test('local proxy omits an absent Cloudflare assertion and forwards the request', async () => {
   let upstreamAssertion: string | string[] | undefined;
-  const proxy = await startProxy(false, (req, res) => {
+  const proxy = await startProxy((req, res) => {
     upstreamAssertion = req.headers['cf-access-jwt-assertion'];
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end('{"status":"ok"}');
@@ -75,26 +74,10 @@ test('local proxy omits an absent Cloudflare assertion and forwards the request'
   }
 });
 
-test('optional Cloudflare proxy rejects requests without a Cloudflare assertion', async () => {
-  let upstreamReached = false;
-  const proxy = await startProxy(true, (_req, res) => {
-    upstreamReached = true;
-    res.end('unexpected');
-  });
-
-  try {
-    const response = await fetch(`${proxy.url}/api/health`);
-    assert.equal(response.status, 401);
-    assert.equal(upstreamReached, false);
-  } finally {
-    await proxy.close();
-  }
-});
-
-test('optional Cloudflare proxy forwards the assertion and POST body and preserves the response', async () => {
+test('proxy strips identity headers, forwards POST body and preserves the response', async () => {
   let upstreamAssertion: string | string[] | undefined;
   let upstreamBody = '';
-  const proxy = await startProxy(true, (req, res) => {
+  const proxy = await startProxy((req, res) => {
     upstreamAssertion = req.headers['cf-access-jwt-assertion'];
     req.setEncoding('utf8');
     req.on('data', (chunk) => { upstreamBody += chunk; });
@@ -115,17 +98,17 @@ test('optional Cloudflare proxy forwards the assertion and POST body and preserv
     });
     assert.equal(response.status, 202);
     assert.deepEqual(await response.json(), { verified: true });
-    assert.equal(upstreamAssertion, 'signed-test-token');
+    assert.equal(upstreamAssertion, undefined);
     assert.equal(upstreamBody, '{"github_url":"https://example.com/repo"}');
   } finally {
     await proxy.close();
   }
 });
 
-test('API client reports expired access and oversized requests', async (t) => {
+test('API client reports external deployment blocks and oversized requests', async (t) => {
   const { fetchHealth, uploadProjectZip } = await import('./src/services/api.ts');
   const mock = t.mock.method(globalThis, 'fetch', async () => new Response(null, {status: 401}));
-  await assert.rejects(fetchHealth(), /Sign in/);
+  await assert.rejects(fetchHealth(), /deployment settings/);
   mock.mock.mockImplementation(async () => new Response(null, {status: 413}));
   await assert.rejects(uploadProjectZip(new File(['example'], 'project.zip')), /upload limit/);
 });
@@ -136,14 +119,12 @@ test('API client rejects an HTML fallback on the API route', async (t) => {
   await assert.rejects(fetchHealth(), /deployment route/);
 });
 
-test('private selection submits only the approved ID and rejects unexpected destinations', async (t) => {
-  const { connectPrivateRepository } = await import('./src/services/api.ts');
-  const mock = t.mock.method(globalThis, 'fetch', async () =>
-    Response.json({authorize: 'https://unrelated.invalid/login/oauth/authorize'}));
-  await assert.rejects(connectPrivateRepository(42), /Invalid authorization destination/);
-  const [url, init] = mock.mock.calls[0].arguments as unknown as [string, RequestInit];
-  assert.equal(url, '/api/github/connect');
-  assert.deepEqual(JSON.parse(String(init.body)), {repository_id: 42});
+test('dashboard renders immediately without an identity or health response', async () => {
+  const { default: App } = await import('./src/App.tsx');
+  const html = renderToStaticMarkup(createElement(App));
+  assert.match(html, /Public repository URL/);
+  assert.match(html, /Upload ZIP/);
+  assert.doesNotMatch(html, /Sign in|Personal access code|type="password"/i);
 });
 
 test('verification shows snapshot metrics only after a successful import', () => {
@@ -185,10 +166,10 @@ test('hosted workflow hides unavailable checks and reports', () => {
   assert.doesNotMatch(nav, />Check<|>Report</);
 });
 
-test('code-based proxy forwards Authorization without requiring an assertion', async () => {
-  const proxy = await startProxy(false, (req, res) => {
+test('proxy drops old credentials', async () => {
+  const proxy = await startProxy((req, res) => {
     const clean = !req.headers['cf-access-jwt-assertion'] && !req.headers['cf-access-authenticated-user-email'];
-    res.writeHead(clean && req.headers.authorization === 'Bearer fixture' ? 200 : 401);
+    res.writeHead(clean && !req.headers.authorization ? 200 : 401);
     res.end();
   });
   try {
@@ -197,22 +178,15 @@ test('code-based proxy forwards Authorization without requiring an assertion', a
   } finally { await proxy.close(); }
 });
 
-test('access challenges, locked staging and authenticated downloads', async t => {
+test('downloads need no authorization', async t => {
   const api = await import('./src/services/api.ts');
   const mock = t.mock.method(globalThis, 'fetch', async () =>
-    new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="DockerMind"' } }));
-  await assert.rejects(api.fetchHealth(), api.AccessRequired);
-  mock.mock.mockImplementation(async () =>
-    new Response(null, {status: 503, headers: {'X-DockerMind-Access': 'locked'}}));
-  await assert.rejects(api.fetchHealth(), api.AccessLocked);
-  mock.mock.mockImplementation(async () => Response.json({}));
-  await api.fetchHealth('fixture');
-  mock.mock.mockImplementation(async () => new Response('zip', {headers: {'content-type': 'application/zip'}}));
+    new Response('zip', {headers: {'content-type': 'application/zip'}}));
   await api.downloadReportZip('sample');
   const [path, init] = mock.mock.calls.at(-1)!.arguments as unknown as [string, RequestInit];
   assert.equal(path, '/api/report/sample/download-zip');
-  assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer fixture');
+  assert.equal(new Headers(init.headers).get('Authorization'), null);
   assert.equal(init.redirect, 'error');
   mock.mock.mockImplementation(async () => Response.json({}));
-  await api.fetchHealth('');
+  await api.fetchHealth();
 });

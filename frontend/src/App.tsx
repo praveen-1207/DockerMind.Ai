@@ -22,8 +22,8 @@ import {
   requestAutoFix,
   fetchFinalReport,
 } from './services/api';
-import { PrivateRepository } from './components/PrivateRepository';
 import { deleteWorkspace } from './services/api';
+import { ParticleField } from './components/ParticleField';
 import { Navbar } from './components/Navbar';
 import { EngineStatusModal } from './components/EngineStatusModal';
 import { GuideModal } from './components/GuideModal';
@@ -38,12 +38,12 @@ import { AutoFixSection } from './components/AutoFixSection';
 import { FinalReportSection } from './components/FinalReportSection';
 import { AlertCircle } from 'lucide-react';
 
-export default function App({ initialHealth, onSignOut }: {initialHealth: HealthStatus; onSignOut?: () => void}) {
+export default function App() {
   // System Health & Modals
-  const [health, setHealth] = useState<HealthStatus | null>(initialHealth);
+  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthModalOpen, setHealthModalOpen] = useState(false);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
-  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthLoading, setHealthLoading] = useState(true);
 
   // Screen-by-Screen Navigation State (No downward scrolling!)
   const [activeStage, setActiveStage] = useState<WorkflowStage>('input');
@@ -103,23 +103,7 @@ export default function App({ initialHealth, onSignOut }: {initialHealth: Health
   };
 
   useEffect(() => {
-    const result = window.location.hash;
-    if (!result.startsWith('#github-')) return;
-    window.history.replaceState(null, '', window.location.pathname);
-    const match = /^#github-project=([a-f0-9]{32})$/.exec(result);
-    if (!match) {
-      setGeneralError('Private import failed. Check GitHub access, repository limits and authorization expiry.');
-      return;
-    }
-    setLoading(true);
-    analyzeProject(match[1]).then(data => {
-      if (!data.private_snapshot) throw new Error();
-      setSessionId(data.session_id);
-      setAnalysisData(data);
-      setActiveStage('analyzed');
-      setMaxUnlockedStage('analyzed');
-    }).catch(() => setGeneralError('Private session unavailable. Reconnect to GitHub.'))
-      .finally(() => setLoading(false));
+    void loadHealth();
   }, []);
 
   useEffect(() => {
@@ -164,8 +148,9 @@ export default function App({ initialHealth, onSignOut }: {initialHealth: Health
   // Stage 1 -> 2: Upload ZIP
   const handleUploadZip = async (file: File) => {
     if (verificationInFlightRef.current) return;
-    if (!/\.zip$/i.test(file.name) || !file.size || file.size > 50 * 1024 ** 2) {
-      setGeneralError('Select a non-empty ZIP up to 50 MiB.');
+    const maxMiB = health?.max_upload_mib ?? 10;
+    if (!/\.zip$/i.test(file.name) || !file.size || file.size > maxMiB * 1024 ** 2) {
+      setGeneralError(`Select a non-empty ZIP up to ${maxMiB} MiB.`);
       return;
     }
     verificationInFlightRef.current = true;
@@ -359,6 +344,7 @@ export default function App({ initialHealth, onSignOut }: {initialHealth: Health
 
   // Reset Workflow
   const handleReset = () => {
+    if (sessionId) void deleteWorkspace(sessionId).catch(() => {});
     if (buildPollingRef.current) clearInterval(buildPollingRef.current);
     currentBuildIdRef.current = null;
     setActiveStage('input');
@@ -375,10 +361,9 @@ export default function App({ initialHealth, onSignOut }: {initialHealth: Health
   };
 
   return (
-    <div className="min-h-screen bg-white text-neutral-900 flex flex-col font-sans selection:bg-[#D71920]/20 selection:text-[#D71920] nothing-grid">
-      {/* Top Navbar */}
+    <div className="min-h-screen text-neutral-900 flex flex-col font-sans selection:bg-[#D71920]/20 selection:text-[#D71920] particle-shell">
+      <ParticleField />
       <Navbar
-        onSignOut={onSignOut}
         health={health}
         onOpenHealthModal={() => setHealthModalOpen(true)}
         onOpenHelpModal={() => setGuideModalOpen(true)}
@@ -423,19 +408,6 @@ export default function App({ initialHealth, onSignOut }: {initialHealth: Health
         )}
 
         {/* Top Segmented Stage Stepper (Always accessible to switch between completed screens) */}
-        {sessionId && analysisData?.private_snapshot && (
-          <aside className="mx-auto max-w-4xl p-4 rounded-xl border my-4 text-sm">
-            Private snapshot. Source discarded. File names and dependencies withheld.
-            Template commands are assumptions. Session expires after 15 minutes.
-            <button className="ml-3 underline" disabled={loading} onClick={async () => {
-              if (!window.confirm('Remove the temporary analysis and generated files?')) return;
-              try {
-                await deleteWorkspace(sessionId);
-                handleReset();
-              } catch { setGeneralError('Unable to remove the session. Retry shortly.'); }
-            }}>Remove workspace</button>
-          </aside>
-        )}
         {activeStage !== 'input' && sessionId && !analysisData?.private_snapshot && (
           <ProgressTracker
             showChecks={Boolean(health?.static_check_available)}
@@ -448,7 +420,6 @@ export default function App({ initialHealth, onSignOut }: {initialHealth: Health
 
         {/* DEDICATED STAGE VIEW (Only the currently selected stage is active!) */}
         <div className={activeStage === 'input' ? 'flex flex-1 flex-col' : 'workflow'}>
-          {activeStage === 'input' && health?.private_import_available && <PrivateRepository disabled={loading} />}
           {activeStage === 'input' && (
             <HeroSection
               onVerifyUrl={handleVerifyUrl}

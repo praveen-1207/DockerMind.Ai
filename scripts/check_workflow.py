@@ -30,7 +30,7 @@ def main():
             subprocess.run(
                 ["node", "--import", "tsx", "workflow.test.ts"],
                 cwd=root / "frontend", timeout=60, check=True,
-                env={**{k: v for k, v in os.environ.items() if k not in {"GROQ_API_KEY", "DOCKMIND_ACCESS_HASHES"}},
+                env={**{k: v for k, v in os.environ.items() if k != "GROQ_API_KEY"},
                      "TEST_API_PORT": str(sock.getsockname()[1])},
             )
         finally:

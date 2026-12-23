@@ -2,31 +2,15 @@ import http from 'http';
 
 export function createApiProxyMiddleware(
   fastApiPort: number,
-  requireAccessAssertion: boolean,
 ) {
   return (req: http.IncomingMessage & { originalUrl: string }, res: http.ServerResponse) => {
-    const assertion = req.headers['cf-access-jwt-assertion'];
-    if (
-      requireAccessAssertion &&
-      (typeof assertion !== 'string' || assertion.trim().length === 0)
-    ) {
-      res.writeHead(401, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({
-        error: 'Cloudflare Access authentication is required.',
-      }));
-      return;
-    }
-
     const headers: http.OutgoingHttpHeaders = {
       ...req.headers,
       host: `127.0.0.1:${fastApiPort}`,
     };
     delete headers['cf-access-authenticated-user-email'];
-    if (requireAccessAssertion && typeof assertion === 'string') {
-      headers['cf-access-jwt-assertion'] = assertion;
-    } else {
-      delete headers['cf-access-jwt-assertion'];
-    }
+    delete headers['cf-access-jwt-assertion'];
+    delete headers.authorization;
 
     const proxyReq = http.request({
       hostname: '127.0.0.1',

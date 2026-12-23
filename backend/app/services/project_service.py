@@ -15,7 +15,6 @@ import stat
 import uuid
 from pathlib import Path
 from backend.app.core.config import WORKSPACE_BASE_DIR
-from backend.app.core import private_access
 from backend.app.services.confidentiality import sensitive_file, has_secret
 
 
@@ -39,10 +38,6 @@ def expired(folder: Path) -> bool:
     if private.is_file():
         return private.stat().st_mtime < time.time() - 900
     return (folder / ".dockmind-owner").stat().st_mtime < time.time() - 3600
-
-
-def bind_private(folder: Path, grant: private_access.Grant):
-    (folder / ".private").write_text(sha256(grant.model_dump_json().encode()).hexdigest(), encoding="ascii")
 
 
 def expire_workspaces() -> int:
@@ -94,9 +89,7 @@ def get_session_dir(session_id: str) -> Path:
         raise UnknownSession()
     private = folder / ".private"
     if private.exists():
-        digest = private.read_text(encoding="ascii")
-        if not any(sha256(g.model_dump_json().encode()).hexdigest() == digest for g in private_access.allowed()):
-            raise UnknownSession()
+        raise UnknownSession()
     marker.touch()
     return folder
 

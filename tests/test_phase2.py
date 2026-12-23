@@ -43,13 +43,10 @@ class PhaseTwo(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("requires DEMO_MODE" if demo == "false" else "require DEMO_BUILDS", result.stderr)
 
-    def test_duplicate_assertions_are_rejected(self):
-        with patch.object(main, "CLOUDFLARE_ACCESS_ENABLED", True), patch.object(
-            main, "verify_access_assertion"
-        ) as verifier, TestClient(main.app, base_url="http://127.0.0.1") as client:
+    def test_identity_headers_are_ignored(self):
+        with TestClient(main.app, base_url="http://127.0.0.1") as client:
             response = client.get("/api/health", headers=[("Cf-Access-Jwt-Assertion", "fixture")] * 2)
-            self.assertEqual(response.status_code, 401)
-            verifier.assert_not_awaited()
+            self.assertEqual(response.status_code, 200)
 
     def test_busy_and_full_imports(self):
         with TestClient(main.app, base_url="http://127.0.0.1") as client:
@@ -89,14 +86,14 @@ class PhaseTwo(unittest.TestCase):
         for url in ("https://github.com.example.org/a/b", "https://github.com:8443/a/b",
                     "https://github.com/a/b?ref=test", "https://github.com/a/b#test"):
             self.assertFalse(validate_github_url(url)[0])
-        for case in ("redirect", "oversized", "snapshot_redirect"):
+        for case in ("redirect", "oversized", "private", "snapshot_redirect"):
             hosts = []
 
             def respond(request):
                 hosts.append(request.url.host)
                 if case == "redirect" or request.url.host == "codeload.github.com":
                     return httpx.Response(302, headers={"Location": "https://127.0.0.1/"})
-                return httpx.Response(200, json={"size": 999999 if case == "oversized" else 1})
+                return httpx.Response(200, json={"private": case == "private", "size": 999999 if case == "oversized" else 1})
 
             client = httpx.AsyncClient(transport=httpx.MockTransport(respond))
             with patch.object(github_service.httpx, "AsyncClient", return_value=client) as factory:

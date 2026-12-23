@@ -4,6 +4,8 @@ Strictly Zero-Cost Docker Optimization Platform
 """
 
 import asyncio
+import re
+import secrets
 import logging
 import os
 from ipaddress import ip_address
@@ -17,23 +19,13 @@ from backend.app.services.project_service import UnknownSession, principal, expi
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from backend.app.core import private_access
-from backend.app.core.access_codes import authenticate_code
-from backend.app.api.routes import github, repository, analysis, configuration, security, build, report, health
-from backend.app.core.config import ACCESS_HASHES, CLOUDFLARE_ACCESS_ENABLED, MAX_REPO_SIZE_MB, HOSTED_MODE
-from backend.app.core.demo_access import (
-    AccessVerificationUnavailable,
-    InvalidAccessAssertion,
-    verify_access_assertion,
-)
+from backend.app.api.routes import repository, analysis, configuration, security, build, report, health
+from backend.app.core.config import MAX_REPO_SIZE_MB, HOSTED_MODE
+from backend.app.core.limits import rate_limited
 
 # Strictly verify Python 3.12 compatibility
 if sys.version_info[:2] != (3, 12):
     print(f"CRITICAL WARNING: DockMind AI requires Python 3.12. Running on Python {sys.version}")
-
-if private_access.settings:
-    # Uvicorn otherwise records callback authorization codes in request targets.
-    logging.getLogger("uvicorn.access").disabled = True
 
 
 class BodyLimit:
@@ -64,7 +56,6 @@ class BodyLimit:
 async def reap_idle_projects():
     while True:
         await asyncio.sleep(60)
-        github.prune_connections()
         try:
             await run_in_threadpool(expire_workspaces)
         except OSError:
@@ -128,14 +119,14 @@ app.add_middleware(
 
 @app.middleware("http")
 async def protect_api(request, call_next):
-    response = await authorize_request(request, call_next)
+    response = await handle_request(request, call_next)
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 
-async def authorize_request(request, call_next):
+async def handle_request(request, call_next):
     if request.scope["path"] == "/":
         return await call_next(request)
     if not HOSTED_MODE:
@@ -146,62 +137,44 @@ async def authorize_request(request, call_next):
         except ValueError:
             local = False
         if not local:
-            return JSONResponse({"detail": "Hosted authentication required."}, 403)
+            return JSONResponse({"detail": "Use hosted mode outside loopback."}, 403)
     if not HOSTED_MODE and request.method in {"POST", "DELETE"}:
         origin = request.headers.get("origin")
         port = os.environ.get("PORT", "3000")
         if origin and origin not in {f"http://localhost:{port}", f"http://127.0.0.1:{port}",
                                      "http://localhost:8001", "http://127.0.0.1:8001"}:
             return JSONResponse({"detail": "Untrusted local origin."}, 403)
-    if HOSTED_MODE and not CLOUDFLARE_ACCESS_ENABLED:
-        if not ACCESS_HASHES:
-            return JSONResponse({"detail": "Staging access is not configured."}, 503,
-                                headers={"X-DockerMind-Access": "locked"})
-        owner = authenticate_code(request.headers.getlist("authorization"), ACCESS_HASHES)
-        if not owner:
-            return JSONResponse({"detail": "A valid access code is required."}, 401,
-                                headers={"WWW-Authenticate": 'Bearer realm="DockerMind"'})
-        principal.set(owner)
-    elif CLOUDFLARE_ACCESS_ENABLED:
-        assertions = request.headers.getlist("cf-access-jwt-assertion")
-        assertion = assertions[0] if len(assertions) == 1 else None
-        if not assertion:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Cloudflare Access authentication is required."},
-            )
-        try:
-            identity = await verify_access_assertion(assertion)
-            if private_access.settings:
-                if not isinstance(identity.get("sub"), str) or not identity["sub"]:
-                    raise InvalidAccessAssertion("Missing identity.")
-                private_access.email.set(identity["email"])
-                private_access.subject.set(identity["sub"])
-                principal.set(identity["email"] + "\0" + identity["sub"])
-            else:
-                principal.set(identity["email"])
-        except InvalidAccessAssertion:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "Cloudflare Access authentication is invalid."},
-            )
-        except AccessVerificationUnavailable:
-            return JSONResponse(
-                status_code=503,
-                content={"detail": "Cloudflare Access verification is unavailable."},
-            )
+    if HOSTED_MODE:
+        path = request.scope["path"].rstrip("/")
+        peer = request.client.host if request.client else "unknown"
+        if rate_limited(peer, path):
+            return JSONResponse({"detail": "Request limit reached. Retry later."}, 429,
+                                headers={"Retry-After": "60"})
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"detail": "Cross-site submission rejected."}, 403)
+        # Anonymous workspace isolation only. No account, login or preflight required.
+        visitor = request.cookies.get("__Host-dockmind", "")
+        fresh = not re.fullmatch("[0-9a-f]{64}", visitor)
+        if fresh:
+            visitor = secrets.token_hex(32)
+        principal.set("visitor:" + visitor)
     if work.locked():
         return JSONResponse({"detail": "Service busy. Retry shortly."}, 429)
     async with work:
-        return await dispatch_request(request, call_next)
+        response = await dispatch_request(request, call_next)
+        if HOSTED_MODE and fresh and response.status_code == 200 and path in {
+            "/api/project/upload", "/api/repository/verify"
+        }:
+            response.set_cookie("__Host-dockmind", visitor, secure=True, httponly=True, samesite="strict")
+        return response
 
 
 async def dispatch_request(request, call_next):
-    if request.scope["path"].rstrip("/") in {"/api/project/upload", "/api/repository/verify", "/api/github/callback"}:
+    if request.scope["path"].rstrip("/") in {"/api/project/upload", "/api/repository/verify"}:
         if imports.locked():
             return JSONResponse({"detail": "Import busy. Retry shortly."}, 429)
         async with imports:
-            if await run_in_threadpool(expire_workspaces) >= (4 if HOSTED_MODE else 8):
+            if await run_in_threadpool(expire_workspaces) >= (24 if HOSTED_MODE else 8):
                 return JSONResponse({"detail": "Temporary workspace capacity reached."}, 503)
             response = await call_next(request)
     else:
@@ -210,7 +183,6 @@ async def dispatch_request(request, call_next):
 
 
 # Include API Routers
-app.include_router(github.router)
 app.include_router(repository.router)
 app.include_router(analysis.router)
 app.include_router(configuration.router)

@@ -1,3 +1,5 @@
+> Historical record. The public app has removed the previous login and private GitHub integration. Follow [current deployment instructions](deployment.md) for configuration and [release checks](staging.md) for verification.
+
 # Private GitHub repositories
 
 **Status: implemented behind an opt-in server setting and tested with synthetic data. A real GitHub App installation, corporate identity provider and company infrastructure have not been validated. Do not use an actual confidential repository for initial acceptance.**

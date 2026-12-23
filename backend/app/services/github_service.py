@@ -18,6 +18,8 @@ async def import_public_repo(owner: str, repo: str, target: Path) -> dict:
             response = await client.get(f"https://api.github.com/repos/{owner}/{repo}")
             response.raise_for_status()
             data = response.json()
+            if not isinstance(data, dict) or data.get("private") is not False or data.get("visibility", "public") != "public":
+                return {"error": "Only public GitHub repositories are supported."}
             if data["size"] > MAX_REPO_SIZE_MB * 1024:
                 return {"error": "Repository exceeds size limit. Upload a smaller project ZIP."}
             async with client.stream("GET", f"https://codeload.github.com/{owner}/{repo}/zip/HEAD") as stream:

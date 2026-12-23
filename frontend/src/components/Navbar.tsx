@@ -1,14 +1,13 @@
-﻿import { LogOut, Activity, BookOpen, Github } from 'lucide-react';
+import { Activity, BookOpen, Github } from 'lucide-react';
 import type { HealthStatus } from '../types';
 
 interface Props {
-  onSignOut?: () => void;
   health: HealthStatus | null;
   onOpenHealthModal: () => void;
   onOpenHelpModal: () => void;
 }
 
-export function Navbar({ onSignOut, health, onOpenHealthModal, onOpenHelpModal }: Props) {
+export function Navbar({ health, onOpenHealthModal, onOpenHelpModal }: Props) {
   return (
     <header className="site-header">
       <div className="mx-auto flex h-full max-w-6xl items-center justify-between px-5 sm:px-8">
@@ -27,7 +26,6 @@ export function Navbar({ onSignOut, health, onOpenHealthModal, onOpenHelpModal }
             <Activity size={18} className={health ? '' : 'text-[#d71920]'}/>
           </button>
           <a href="https://github.com/praveen-1207/DockerMind.Ai" target="_blank" rel="noreferrer" aria-label="View DockerMind on GitHub" title="View on GitHub"><Github size={19}/></a>
-          {onSignOut && <button onClick={onSignOut} aria-label="Sign out" title="Sign out"><LogOut size={17}/></button>}
         </nav>
       </div>
     </header>

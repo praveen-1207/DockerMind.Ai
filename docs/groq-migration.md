@@ -2,7 +2,7 @@
 
 23 December 2026
 
-**PARTIALLY WORKING for production readiness.** Local migration passed. Restricted staging can proceed after credential rotation. Hosted routing, authorization and availability still require verification.
+**PARTIALLY WORKING for production readiness.** Local migration passed. Public testing can proceed after credential rotation. Hosted routing, rate limits and availability still require verification.
 
 ## Architecture
 
@@ -26,12 +26,10 @@ The Groq model was confirmed through the authenticated catalog and live inferenc
 | PYTHON_VERSION | 3.12.12 |
 | DEMO_MODE | true |
 | DEMO_BUILDS_ENABLED | false |
-| CLOUDFLARE_ACCESS_ENABLED | false |
-| DOCKMIND_ACCESS_HASHES | One fingerprint per invited tester, comma-separated. See [setup](deployment.md). |
 
 1. Rotate the key shared in chat. Update the local file and Render secret. Keep the provider key out of Vercel and Git.
-2. Use render.yaml with its existing one-worker Uvicorn startup and root health probe. Render supplies PORT. Set Vercel RENDER_API_ORIGIN to the HTTPS Render service origin. The frontend rewrites /api requests to Render. Hosted requests use same-origin proxying and personal access codes.
-3. Deploy to restricted staging. Check that unauthorized requests fail. After signing in check /api/health for ai_provider=groq and empty ai_error. Health indicates configuration only.
+2. Use render.yaml with its existing one-worker Uvicorn startup and root health probe. Render supplies PORT. Verify the Render destination in frontend/vercel.json. The frontend rewrites /api requests to Render. Hosted requests use same-origin proxying and anonymous workspace cookies.
+3. After an approved release, anonymously check /api/health for ai_provider=groq and empty ai_error. Health indicates configuration only.
 4. From another device with the laptop off, upload a synthetic ZIP, request tips, preview both files, download and scan. Check cold start and quota behavior. Confirm private imports and Docker execution remain disabled.
 
 Missing keys leave static features available. For provider 401 or 403 check the backend secret and permissions. For quota errors wait for reset. For timeout or rejected output retry manually later. Check the configured model against the catalog if errors persist.

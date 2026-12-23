@@ -11,7 +11,7 @@ class HealthStatus(BaseModel):
     python_compatible: bool
     docker_running: bool
     static_check_available: bool
-    private_import_available: bool = False
+    max_upload_mib: int
     git_available: bool
     cpu_arch: str
     total_memory_mb: float

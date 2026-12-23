@@ -1,3 +1,5 @@
+> Historical record. The public app has removed the previous login and private GitHub integration. Follow [current deployment instructions](deployment.md) for configuration and [release checks](staging.md) for verification.
+
 # DockerMind.AI engineering audit
 
 This is the Phase 1 record. See [Phase 2 verification](phase2.md) for current limits, scans, tests and release decisions.

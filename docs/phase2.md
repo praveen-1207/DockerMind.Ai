@@ -1,3 +1,5 @@
+> Historical record. The public app has removed the previous login and private GitHub integration. Follow [current deployment instructions](deployment.md) for configuration and [release checks](staging.md) for verification.
+
 # Phase 2 release verification
 
 **VERIFIED** Local development and a restricted deployment simulation passed. **BLOCKED** Public launch and live provider sign-off. An approved private staging attempt with non-sensitive fixtures is reasonable. Keep real users and confidential projects out until the hosted checks pass.
@@ -27,7 +29,7 @@
 | FIXED | backend/app/api/routes/build.py, health.py, backend/app/ai/error_analyzer.py, fix_generator.py | Bound edits and previews, prevent duplicate diagnosis, disable hosted engine probes and organize the inference lock |
 | FIXED | render.yaml, backend/requirements.txt, backend/constraints.txt | Uvicorn connection limits and pinned runtime resolution |
 | FIXED | frontend/package.json, package-lock.json, src/components/HeroSection.tsx | Remove unused direct autoprefixer and esbuild declarations, show hosted ZIP limit |
-| VERIFIED | frontend/vercel.ts, frontend/vite.config.ts | Existing configuration retained. The app has one page and in-memory stages. Refresh returns to input. |
+| VERIFIED | frontend/vercel.json, frontend/vite.config.ts | Existing configuration retained. The app has one page and in-memory stages. Refresh returns to input. |
 | VERIFIED | tests/test_phase2.py, frontend/api-proxy.test.ts, scripts/check_deployment.py | New regressions and repeatable signed local service check |
 | FIXED | README.md, docs/architecture.md, docs/audit.md, docs/deployment.md, docs/phase2.md | Current operations, limits and release decision |
 
@@ -74,7 +76,7 @@ The inventory includes transitive packages. Advisory coverage depends on publish
 1. **BLOCKED** Record the proposed commit and rollback revision. Confirm the selected revision includes the new constraints and deployment files. Review automatic deployments before pushing anything.
 2. **BLOCKED** Follow [exact platform commands and variables](deployment.md). On Cloudflare create one self-hosted application for the whole custom hostname including /api/*. Allow only invited identities. Set the matching team domain, application AUD and comma-separated emails on Render. Keep the custom hostname proxied with strict TLS. See [Cloudflare token validation](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/).
 3. **NOT TESTED** In the Render root Blueprint confirm Python 3.12.12, free plan, one instance and / as the health path. Verify 200 on /, and 401 on /api/health without an assertion. Confirm missing credentials fail startup in an isolated preview.
-4. **NOT TESTED** In Vercel set root frontend, Node 22, Vite, RENDER_API_ORIGIN=https://SERVICE.onrender.com without /api, install npm ci --include=dev, build npm run lint && npm run build and output dist. Verify the [programmatic config](https://vercel.com/docs/project-configuration/vercel-ts) maps /api/:path* to the same suffix on Render and sets private, no-store. Use separate preview origins. Restrict preview URLs if the static shell must be private.
+4. **NOT TESTED** In Vercel set root frontend, Node 22, Vite, install npm ci --include=dev, build npm run lint && npm run build and output dist. Verify the [rewrite](https://vercel.com/docs/routing/rewrites) maps /api/:path* to the same suffix on Render and sets private, no-store. Use separate preview origins. Restrict preview URLs if the static shell must be private.
 5. **NOT TESTED** Sign in at the protected hostname. Refresh / and confirm assets load. Confirm /api/health returns JSON 200 and static_check_available=false. Verify logout, a denied identity, direct provider URLs and two separate allowed identities. Confirm the second cannot read the first project. Never record assertion values in logs.
 6. **NOT TESTED** With disposable inputs repeat the ZIP, public GitHub, audit JSON and configuration downloads. Check build rejection, cold start, near-limit uploads, simultaneous users, workspace expiry and provider logs. Record the observed revision, timestamps, response codes and memory. Stop if any identity, caching or isolation check fails.
 

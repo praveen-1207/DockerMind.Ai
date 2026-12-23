@@ -6,7 +6,7 @@ export interface HealthStatus {
   ai_error?: string;
   docker_running: boolean;
   static_check_available: boolean;
-  private_import_available: boolean;
+  max_upload_mib: number;
   git_available: boolean;
   cpu_arch: string;
   total_memory_mb: number;

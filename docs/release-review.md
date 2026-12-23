@@ -1,3 +1,5 @@
+> Historical record. The public app has removed the previous login and private GitHub integration. Follow [current deployment instructions](deployment.md) for configuration and [release checks](staging.md) for verification.
+
 # DockerMind release review | 23 December 2026
 
 Historical pre-migration review. See the [Groq migration](groq-migration.md) for current provider results.
@@ -25,7 +27,7 @@ Historical pre-migration review. See the [Groq migration](groq-migration.md) for
 
 The former cloud provider returned HTTP 402. This historical result predates the switch to Groq.
 
-Render uses one Uvicorn worker, concurrency limit 16, root liveness and disabled builds. Vercel builds frontend and rewrites /api through RENDER_API_ORIGIN. Verify live Cloudflare Access, CORS, routing, environment values, cold starts and memory under load before launch. The protected health route can wait on the provider. Inference is serialized per process with a 60-second timeout.
+Render uses one Uvicorn worker, concurrency limit 16, root liveness and disabled builds. Vercel builds frontend and rewrites /api through frontend/vercel.json. Verify live Cloudflare Access, CORS, routing, environment values, cold starts and memory under load before launch. The protected health route can wait on the provider. Inference is serialized per process with a 60-second timeout.
 
 ## Security and limitations
 

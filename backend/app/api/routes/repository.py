@@ -43,7 +43,8 @@ async def verify_repository(req: VerifyRepoRequest):
 
 @router.post("/project/upload", response_model=UploadResponse)
 async def upload_project_zip(file: UploadFile = File(...)):
-    if not file.filename or not file.filename.lower().endswith(".zip"):
+    if (not file.filename or len(file.filename) > 255 or not file.filename.lower().endswith(".zip")
+            or not file.filename.isprintable() or any(c in file.filename for c in "/\\:")):
         raise HTTPException(status_code=400, detail="Only .zip archive files are supported.")
 
     session_id, session_dir = create_session()
@@ -81,3 +82,8 @@ async def upload_project_zip(file: UploadFile = File(...)):
     finally:
         if not ready:
             cleanup_session(session_id)
+
+
+@router.delete("/project/{session_id}", status_code=204)
+def delete_project(session_id: str):
+    cleanup_session(session_id)

@@ -10,7 +10,7 @@ import { uploadProjectZip, analyzeProject, generateDockerConfig, runSecurityAudi
 const port = Number(process.env.TEST_API_PORT);
 assert.ok(port > 0);
 const app = express();
-app.use('/api', createApiProxyMiddleware(port, false));
+app.use('/api', createApiProxyMiddleware(port));
 const server = http.createServer(app);
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');

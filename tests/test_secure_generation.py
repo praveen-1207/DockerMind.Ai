@@ -169,7 +169,7 @@ class Generation(unittest.TestCase):
             self.assertNotIn("authorization", request.headers)
             requests.append(request.url.host)
             if request.url.host == "api.github.com":
-                return httpx.Response(200, json={"size": 1, "stargazers_count": 0, "default_branch": "main"})
+                return httpx.Response(200, json={"private": False, "size": 1, "stargazers_count": 0, "default_branch": "main"})
             return httpx.Response(200, stream=httpx.ByteStream(project({"repo/main.py": "pass"})))
 
         client = httpx.AsyncClient(transport=httpx.MockTransport(respond))

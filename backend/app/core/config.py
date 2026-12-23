@@ -37,7 +37,7 @@ CLONE_TIMEOUT_SECONDS = 45
 BUILD_TIMEOUT_SECONDS = 180
 MAX_AI_FIX_ATTEMPTS = 3
 
-# Demo access and build controls
+# Hosted resource and build controls
 def _read_bool_env(name: str, default: bool) -> bool:
     value = os.environ.get(name)
     if value is None:
@@ -52,12 +52,7 @@ def _read_bool_env(name: str, default: bool) -> bool:
 
 
 DEMO_MODE = _read_bool_env("DEMO_MODE", False)
-CLOUDFLARE_ACCESS_ENABLED = _read_bool_env("CLOUDFLARE_ACCESS_ENABLED", False)
-_access_hashes = os.getenv("DOCKMIND_ACCESS_HASHES", "").strip()
-HOSTED_MODE = (
-    DEMO_MODE or CLOUDFLARE_ACCESS_ENABLED or bool(_access_hashes)
-    or os.environ.get("NODE_ENV", "").strip().casefold() == "production"
-)
+HOSTED_MODE = DEMO_MODE or os.environ.get("NODE_ENV", "").strip().casefold() == "production"
 DEMO_BUILDS_ENABLED = _read_bool_env("DEMO_BUILDS_ENABLED", False)
 ISOLATED_BUILD_ENVIRONMENT_READY = False
 
@@ -71,53 +66,12 @@ if HOSTED_MODE:
     MAX_FILE_SIZE_BYTES = 1024 * 1024
 
 
-CLOUDFLARE_ACCESS_TEAM_DOMAIN = ""
-CLOUDFLARE_ACCESS_AUD = ""
-DEMO_ALLOWED_EMAILS: frozenset[str] = frozenset()
-
-# Only fingerprints of independently generated high-entropy codes belong here.
-ACCESS_HASHES: tuple[str, ...] = ()
-if not CLOUDFLARE_ACCESS_ENABLED and _access_hashes:
-    values = tuple(value.strip() for value in _access_hashes.split(","))
-    if len(values) > 100 or not all(re.fullmatch("[0-9a-f]{64}", value) for value in values):
-        raise RuntimeError("Invalid DOCKMIND_ACCESS_HASHES. Use comma-separated SHA-256 hex digests.")
-    ACCESS_HASHES = values
-
 _kill_switch_path = os.environ.get("DEMO_BUILD_KILL_SWITCH_FILE", "").strip()
 DEMO_BUILD_KILL_SWITCH_FILE = (
     Path(_kill_switch_path).expanduser().resolve()
     if _kill_switch_path
     else WORKSPACE_BASE_DIR / ".dockmind-builds-disabled"
 )
-
-if CLOUDFLARE_ACCESS_ENABLED:
-    CLOUDFLARE_ACCESS_TEAM_DOMAIN = os.getenv("CLOUDFLARE_ACCESS_TEAM_DOMAIN", "").strip().lower()
-    CLOUDFLARE_ACCESS_AUD = os.getenv("CLOUDFLARE_ACCESS_AUD", "").strip()
-    DEMO_ALLOWED_EMAILS = frozenset(
-        email.strip().casefold()
-        for email in os.getenv("DEMO_ALLOWED_EMAILS", "").split(",") if email.strip()
-    )
-    access_required_by = "CLOUDFLARE_ACCESS_ENABLED=true"
-    if not re.fullmatch(
-        r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com",
-        CLOUDFLARE_ACCESS_TEAM_DOMAIN,
-    ):
-        raise RuntimeError(
-            f"{access_required_by} requires CLOUDFLARE_ACCESS_TEAM_DOMAIN in "
-            "<team>.cloudflareaccess.com format."
-        )
-    if not CLOUDFLARE_ACCESS_AUD:
-        raise RuntimeError(
-            f"{access_required_by} requires CLOUDFLARE_ACCESS_AUD."
-        )
-    if not DEMO_ALLOWED_EMAILS or any(
-        "@" not in email or any(character.isspace() for character in email)
-        for email in DEMO_ALLOWED_EMAILS
-    ):
-        raise RuntimeError(
-            f"{access_required_by} requires a comma-separated "
-            "DEMO_ALLOWED_EMAILS allowlist."
-        )
 
 
 def is_demo_build_kill_switch_active() -> bool:

@@ -10,8 +10,6 @@ import zipfile
 from pathlib import Path
 
 import httpx
-import secrets
-from hashlib import sha256
 import uvicorn
 import yaml
 
@@ -40,14 +38,10 @@ def verify(github: bool):
     env = {item["key"]: item["value"] for item in service["envVars"] if "value" in item}
     with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
         os.environ.update(env)
-        for key in ("CLOUDFLARE_ACCESS_TEAM_DOMAIN", "CLOUDFLARE_ACCESS_AUD", "DEMO_ALLOWED_EMAILS"):
-            os.environ.pop(key, None)
-        codes = ["dm1_" + secrets.token_urlsafe(32) for _ in range(2)]
-        os.environ.update(RENDER="true", DOCKMIND_WORKSPACE_DIR=folder,
-                          DOCKMIND_ACCESS_HASHES=",".join(sha256(c.encode()).hexdigest() for c in codes))
+        os.environ.update(RENDER="true", DOCKMIND_WORKSPACE_DIR=folder)
 
-        def identity(index=0):
-            return {"Authorization": "Bearer " + codes[index]}
+        def other_visitor():
+            return {"Cookie": "__Host-dockmind=" + "a" * 64}
 
         sock.bind(("127.0.0.1", 0))
         command = service["startCommand"].split()
@@ -67,12 +61,6 @@ def verify(github: bool):
             with httpx.Client(base_url=f"http://127.0.0.1:{sock.getsockname()[1]}",
                               trust_env=False, timeout=60) as client:
                 assert client.get(service["healthCheckPath"]).status_code == 200
-                for headers in ({}, {"Cf-Access-Authenticated-User-Email": "first@example.com"},
-                                {"Cf-Access-Jwt-Assertion": "invalid"}, {"Authorization": "Bearer invalid"}):
-                    assert client.get("/api/health", headers=headers).status_code == 401
-                assert client.options("/api/health", headers={"Origin": "https://example.org",
-                    "Access-Control-Request-Method": "GET"}).status_code == 401
-                client.headers.update(identity())
                 health = client.get("/api/health").raise_for_status().json()
                 assert not health["static_check_available"] and health["ai_provider"] in {"groq", "static"}
                 assert client.get("/docs").status_code == 404
@@ -81,8 +69,10 @@ def verify(github: bool):
                 assert not list(Path(folder).iterdir()), "Rejected upload left workspace files"
                 uploaded = client.post("/api/project/upload", files={"file": ("app.zip", sample_project())})
                 sid = uploaded.raise_for_status().json()["session_id"]
+                # Loopback HTTP test only. Browsers send Secure cookies automatically over HTTPS.
+                client.headers["Cookie"] = "__Host-dockmind=" + client.cookies["__Host-dockmind"]
                 body = {"session_id": sid}
-                assert client.post("/api/project/analyze", headers=identity(1),
+                assert client.post("/api/project/analyze", headers=other_visitor(),
                                    json=body).status_code == 404
                 assert client.post("/api/project/analyze", json=body).json()["language"] == "Python"
                 audit = client.post("/api/docker/security-audit", json=body).raise_for_status().json()
@@ -94,9 +84,9 @@ def verify(github: bool):
                 for simulated in [False, True]:
                     assert client.post("/api/docker/build", json=dict(body, simulate_build=simulated)).status_code == 503
                 for path in ("/api/docker/generate", "/api/docker/security-audit", "/api/project/advice"):
-                    assert client.post(path, headers=identity(1), json=body).status_code == 404
-                assert client.get(f"/api/report/{sid}/download-zip", headers=identity(1)).status_code == 404
-                assert client.delete(f"/api/project/{sid}", headers=identity(1)).status_code == 404
+                    assert client.post(path, headers=other_visitor(), json=body).status_code == 404
+                assert client.get(f"/api/report/{sid}/download-zip", headers=other_visitor()).status_code == 404
+                assert client.delete(f"/api/project/{sid}", headers=other_visitor()).status_code == 404
                 download = client.get(f"/api/report/{sid}/download-zip")
                 with zipfile.ZipFile(io.BytesIO(download.content)) as bundle:
                     for filename, field in [("Dockerfile", "dockerfile"), (".dockerignore", "dockerignore"),
@@ -109,7 +99,7 @@ def verify(github: bool):
                 assert client.post("/api/project/analyze", json=body).status_code == 404
                 assert client.get(f"/api/report/{sid}/download-zip").status_code == 404
                 print("PASS oversize rejection, cleanup, original finding, Compose, bundle contents and expiry")
-                print("PASS loopback health, personal codes, isolation, ZIP, analysis, audit, bundle and build gates")
+                print("PASS loopback health, anonymous access, isolation, ZIP, analysis, audit, bundle and build gates")
                 if github:
                     repo = client.post("/api/repository/verify", json={
                         "github_url": "https://github.com/octocat/Hello-World"}).json()

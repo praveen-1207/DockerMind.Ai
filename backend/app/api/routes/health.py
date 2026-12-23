@@ -7,10 +7,9 @@ import platform
 import shutil
 import sys
 from fastapi import APIRouter
-from backend.app.core import private_access
 from backend.app.schemas.health import HealthStatus
 from backend.app.services.docker_build_service import is_docker_available, get_build_rejection_reason
-from backend.app.core.config import AI_PROVIDER, AI_ERROR, GROQ_MODEL, HOSTED_MODE
+from backend.app.core.config import AI_PROVIDER, AI_ERROR, GROQ_MODEL, HOSTED_MODE, MAX_REPO_SIZE_MB
 
 
 router = APIRouter(prefix="/api", tags=["Health"])
@@ -46,7 +45,7 @@ async def check_health():
         python_compatible=py_compatible,
         docker_running=docker_running,
         static_check_available=get_build_rejection_reason(True) is None,
-        private_import_available=bool(private_access.allowed()),
+        max_upload_mib=MAX_REPO_SIZE_MB,
         git_available=git_avail,
         cpu_arch=platform.machine(),
         total_memory_mb=total_mem,
