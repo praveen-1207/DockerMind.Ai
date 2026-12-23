@@ -8,28 +8,17 @@ import http from 'node:http';
 import test from 'node:test';
 import express from 'express';
 import { createApiProxyMiddleware } from './api-proxy.ts';
-import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
-test('Vercel config requires a Render origin and retains the full API suffix', () => {
-  function evaluate(origin: string) {
-    return spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e',
-      "import {config} from './vercel.ts'; console.log(JSON.stringify(config))"], {
-      cwd: import.meta.dirname,
-      encoding: 'utf8',
-      timeout: 10000,
-      env: { ...process.env, RENDER_API_ORIGIN: origin },
-    });
-  }
-  for (const origin of ['', 'http://example.onrender.com', 'https://example.onrender.com/api']) {
-    assert.match(evaluate(origin).stderr, /Set RENDER_API_ORIGIN/);
-  }
-  const result = evaluate('https://example.onrender.com/');
-  assert.equal(result.status, 0, result.stderr);
-  const config = JSON.parse(result.stdout);
+test('Vercel rewrite has a concrete HTTPS destination and preserves the full API path', () => {
+  const config = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8'));
+  assert.equal(config.framework, 'vite');
   assert.equal(config.outputDirectory, 'dist');
   assert.deepEqual(config.rewrites, [
-    {source: '/api/:path*', destination: 'https://example.onrender.com/api/:path*'},
+    { source: '/api/:path*', destination: 'https://dockermind-ai.onrender.com/api/:path*' },
   ]);
+  assert.equal(config.headers.find((rule: { source: string }) => rule.source === '/api/:path*')
+    .headers[0].value, 'private, no-store');
 });
 
 async function listen(server: http.Server): Promise<number> {
