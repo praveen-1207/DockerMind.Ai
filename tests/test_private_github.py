@@ -55,7 +55,8 @@ class PrivateImport(unittest.TestCase):
                                       private_key=self.key, origin=ORIGIN, grants=[A, B, C])
         self.enterContext(patch.object(access, "settings", self.app))
         self.enterContext(patch.object(projects, "WORKSPACE_BASE_DIR", self.root))
-        self.enterContext(patch.object(main, "REQUIRE_CLOUDFLARE_ACCESS", True))
+        self.enterContext(patch.object(main, "HOSTED_MODE", True))
+        self.enterContext(patch.object(main, "CLOUDFLARE_ACCESS_ENABLED", True))
         self.enterContext(patch.object(github, "pending", {}))
         self.mode = "valid"
         self.revoked = []
@@ -241,7 +242,7 @@ class PrivateImport(unittest.TestCase):
         secret.write_text(json.dumps(config))
         secret.chmod(0o600)
         with patch.dict(os.environ, {"DOCKMIND_GITHUB_APP_FILE": str(secret), "RENDER": "false"}), \
-                patch.object(access, "DEMO_MODE", True), \
+                patch.object(access, "CLOUDFLARE_ACCESS_ENABLED", True), patch.object(access, "DEMO_MODE", True), \
                 patch.object(access, "DEMO_ALLOWED_EMAILS", {g.email for g in self.app.grants}):
             self.assertEqual(access.load_settings().grants, self.app.grants)
             with patch.dict(os.environ, {"RENDER": "true"}), self.assertRaises(RuntimeError):

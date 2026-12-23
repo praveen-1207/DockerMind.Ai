@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from backend.app.core import private_access
 from backend.app.schemas.health import HealthStatus
 from backend.app.services.docker_build_service import is_docker_available, get_build_rejection_reason
-from backend.app.core.config import AI_PROVIDER, AI_ERROR, GROQ_MODEL, REQUIRE_CLOUDFLARE_ACCESS
+from backend.app.core.config import AI_PROVIDER, AI_ERROR, GROQ_MODEL, HOSTED_MODE
 
 
 router = APIRouter(prefix="/api", tags=["Health"])
@@ -21,7 +21,7 @@ async def check_health():
     py_version = sys.version.split()[0]
     py_compatible = sys.version_info[:2] == (3, 12)
 
-    docker_running = False if REQUIRE_CLOUDFLARE_ACCESS else await asyncio.to_thread(is_docker_available)
+    docker_running = False if HOSTED_MODE else await asyncio.to_thread(is_docker_available)
     git_avail = shutil.which("git") is not None
 
     # Memory check (Linux standard or fallback)

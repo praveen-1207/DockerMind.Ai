@@ -52,7 +52,7 @@ def detect_dependencies_and_manager(project_dir: Path) -> tuple[str, list[str], 
                 manifest_files.append("package-lock.json")
 
         try:
-            with open(project_dir / "package.json", "r", encoding="utf-8") as f:
+            with open(project_dir / "package.json", "r", encoding="utf-8-sig") as f:
                 pkg = json.load(f)
             prod_deps = pkg.get("dependencies", {})
             for name, ver in prod_deps.items():

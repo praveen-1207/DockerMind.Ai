@@ -53,6 +53,7 @@ Use one dedicated non-root process, one worker and a private, bounded encrypted 
 | --- | --- |
 | DEMO_MODE | true, enforces authenticated hosted restrictions |
 | DEMO_BUILDS_ENABLED | false |
+| CLOUDFLARE_ACCESS_ENABLED | true on the dedicated private host only. Personal codes never grant private GitHub access. |
 | CLOUDFLARE_ACCESS_TEAM_DOMAIN | Company team hostname without scheme |
 | CLOUDFLARE_ACCESS_AUD | Exact application audience |
 | DEMO_ALLOWED_EMAILS | Comma-separated normalized Access emails |

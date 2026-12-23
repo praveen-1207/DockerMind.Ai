@@ -7,6 +7,16 @@ import json
 from pathlib import Path
 
 
+def next_app_entry(project_dir: Path) -> str:
+    """Recognize the App Router layout even when only source folders were zipped."""
+    for folder in ("app", "src/app", "."):
+        root = project_dir / folder
+        for ext in ("tsx", "jsx", "js", "ts"):
+            if (root / f"layout.{ext}").is_file() and (root / f"page.{ext}").is_file():
+                return (root / f"page.{ext}").relative_to(project_dir).as_posix()
+    return ""
+
+
 def detect_framework(project_dir: Path) -> tuple[str, str]:
     """
     Returns (primary_language, detected_framework).
@@ -33,7 +43,7 @@ def detect_framework(project_dir: Path) -> tuple[str, str]:
     # Evaluate Node.js projects
     if has_package_json:
         try:
-            with open(project_dir / "package.json", "r", encoding="utf-8") as f:
+            with open(project_dir / "package.json", "r", encoding="utf-8-sig") as f:
                 pkg_data = json.load(f)
             deps = {**pkg_data.get("dependencies", {}), **pkg_data.get("devDependencies", {})}
             scripts = pkg_data.get("scripts", {})
@@ -125,6 +135,10 @@ def detect_framework(project_dir: Path) -> tuple[str, str]:
     # Evaluate Rust
     if has_cargo:
         return ("Rust", "Cargo")
+
+    entry = next_app_entry(project_dir)
+    if entry:
+        return ("TypeScript" if entry.endswith((".ts", ".tsx")) else "JavaScript", "Next.js (inferred)")
 
     # Fallback to file extensions
     ext_counts: dict[str, int] = {}

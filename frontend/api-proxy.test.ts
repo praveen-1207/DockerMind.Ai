@@ -1,3 +1,8 @@
+import { HeroSection } from './src/components/HeroSection.tsx';
+import { ProgressTracker } from './src/components/ProgressTracker.tsx';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { VerificationSection } from './src/components/VerificationSection.tsx';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import test from 'node:test';
@@ -81,7 +86,7 @@ test('local proxy omits an absent Cloudflare assertion and forwards the request'
   }
 });
 
-test('production proxy rejects requests without a Cloudflare assertion', async () => {
+test('optional Cloudflare proxy rejects requests without a Cloudflare assertion', async () => {
   let upstreamReached = false;
   const proxy = await startProxy(true, (_req, res) => {
     upstreamReached = true;
@@ -97,7 +102,7 @@ test('production proxy rejects requests without a Cloudflare assertion', async (
   }
 });
 
-test('production proxy forwards the assertion and POST body and preserves the response', async () => {
+test('optional Cloudflare proxy forwards the assertion and POST body and preserves the response', async () => {
   let upstreamAssertion: string | string[] | undefined;
   let upstreamBody = '';
   const proxy = await startProxy(true, (req, res) => {
@@ -150,4 +155,75 @@ test('private selection submits only the approved ID and rejects unexpected dest
   const [url, init] = mock.mock.calls[0].arguments as unknown as [string, RequestInit];
   assert.equal(url, '/api/github/connect');
   assert.deepEqual(JSON.parse(String(init.body)), {repository_id: 42});
+});
+
+test('verification shows snapshot metrics only after a successful import', () => {
+  function render(valid: boolean) {
+    return renderToStaticMarkup(createElement(VerificationSection, {
+      data: {
+        valid, accessible: valid, session_id: valid ? 'session' : '', owner: 'example', repo_name: 'demo',
+        message: valid ? 'Ready' : 'GitHub denied access', default_branch: valid ? 'trunk' : 'main',
+        size_kb: 0, stars: 0,
+      },
+      loading: false, onBack() {}, onProceedToAnalyze() {},
+    }));
+  }
+  const failure = render(false);
+  assert.match(failure, /GitHub denied access/);
+  assert.doesNotMatch(failure, /Import checks passed|Target branch|Snapshot available|Analyze stack|Project snapshot imported/);
+  const success = render(true);
+  assert.match(success, /Import checks passed/);
+  assert.match(success, /trunk/);
+  assert.match(success, /Analyze stack/);
+});
+
+test('project import keeps both sources available without setup instructions', () => {
+  const page = renderToStaticMarkup(createElement(HeroSection, {
+    loading: false, onVerifyUrl() {}, onUploadZip() {},
+  }));
+  assert.match(page, /GitHub repository/);
+  assert.match(page, /Upload ZIP/);
+  assert.match(page, /Public repository URL/);
+  assert.doesNotMatch(page, /Python 3|PowerShell|STAGE 01/);
+});
+
+test('hosted workflow hides unavailable checks and reports', () => {
+  const nav = renderToStaticMarkup(createElement(ProgressTracker, {
+    currentStage: 'analyzed', maxUnlockedStage: 'analyzed',
+    disabled: false, showChecks: false, onSelectStage() {},
+  }));
+  assert.match(nav, /Step 3 of 5/);
+  assert.doesNotMatch(nav, />Check<|>Report</);
+});
+
+test('code-based proxy forwards Authorization without requiring an assertion', async () => {
+  const proxy = await startProxy(false, (req, res) => {
+    const clean = !req.headers['cf-access-jwt-assertion'] && !req.headers['cf-access-authenticated-user-email'];
+    res.writeHead(clean && req.headers.authorization === 'Bearer fixture' ? 200 : 401);
+    res.end();
+  });
+  try {
+    const res = await fetch(proxy.url + '/api/health', {headers: {Authorization: 'Bearer fixture', 'cf-access-jwt-assertion': 'ignored', 'cf-access-authenticated-user-email': 'ignored'}});
+    assert.equal(res.status, 200);
+  } finally { await proxy.close(); }
+});
+
+test('access challenges, locked staging and authenticated downloads', async t => {
+  const api = await import('./src/services/api.ts');
+  const mock = t.mock.method(globalThis, 'fetch', async () =>
+    new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer realm="DockerMind"' } }));
+  await assert.rejects(api.fetchHealth(), api.AccessRequired);
+  mock.mock.mockImplementation(async () =>
+    new Response(null, {status: 503, headers: {'X-DockerMind-Access': 'locked'}}));
+  await assert.rejects(api.fetchHealth(), api.AccessLocked);
+  mock.mock.mockImplementation(async () => Response.json({}));
+  await api.fetchHealth('fixture');
+  mock.mock.mockImplementation(async () => new Response('zip', {headers: {'content-type': 'application/zip'}}));
+  await api.downloadReportZip('sample');
+  const [path, init] = mock.mock.calls.at(-1)!.arguments as unknown as [string, RequestInit];
+  assert.equal(path, '/api/report/sample/download-zip');
+  assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer fixture');
+  assert.equal(init.redirect, 'error');
+  mock.mock.mockImplementation(async () => Response.json({}));
+  await api.fetchHealth('');
 });

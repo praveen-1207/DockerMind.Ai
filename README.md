@@ -1,6 +1,6 @@
 # DockerMind.AI
 
-[Private staging runbook](docs/staging.md) includes the release allowlist, Cloudflare setup, Render and Vercel settings, live acceptance tests and rollback. Run `python -m scripts.check_deployment --fixtures` in the project environment for disposable browser inputs.
+[Private staging runbook](docs/staging.md) covers personal access codes, Render and Vercel settings, live acceptance tests and rollback. Run `python -m scripts.check_deployment --fixtures` in the project environment for disposable browser inputs.
 
 Analyze a public GitHub snapshot or ZIP, detect frameworks and dependencies, generate draft Docker files and export static security findings. Audit the original root Dockerfile before generating separate review files. Originals are never replaced.
 
@@ -9,6 +9,12 @@ Analyze a public GitHub snapshot or ZIP, detect frameworks and dependencies, gen
 **No image is built or run.** The local report checks for a FROM declaration and summarizes static findings. It cannot establish build success, runtime security, package safety or CIS compliance.
 
 [Phase 2 verification](docs/phase2.md) | [Private deployment](docs/deployment.md) | [Architecture](docs/architecture.md) | [Audit and tests](docs/audit.md)
+
+## Restricted staging without Cloudflare
+
+Keep DEMO_MODE=true, DEMO_BUILDS_ENABLED=false and CLOUDFLARE_ACCESS_ENABLED=false on Render. Run `python -m scripts.create_access_code` locally once per invited person. Set DOCKMIND_ACCESS_HASHES on Render to the printed fingerprints separated by commas. Give each person only their own code through a secure channel. Cloudflare settings and email addresses are unnecessary.
+
+GET / is the public liveness probe. Hosted APIs stay locked without credentials. Sign in on the frontend using your personal code. Refresh or sign out to clear it from the tab. Revoke a code by removing its fingerprint and restarting the backend. Use local development mode only on loopback. See [deployment instructions](docs/deployment.md).
 
 ## Optional AI tips
 
@@ -42,7 +48,7 @@ Open [the app](http://127.0.0.1:3000). Express starts Uvicorn on loopback port 8
 - Install Docker Desktop for Windows for diagnostics. Start it with Linux containers enabled and check `docker info`. Only this availability probe runs. Never expose the daemon or mount a host socket in the web service.
 - Only failed local checks can request model suggestions. Generated projects generally pass the FROM check, so the usual flow never invokes AI. Review suggestions before applying. The static audit works offline.
 - See [launcher settings](.env.example) and [API settings](backend/.env.example). Supply process variables such as `$env:PORT = "3000"`. The API does not load .env. Keep credentials out of browser-visible VITE_ variables.
-- Use a dedicated private DOCKMIND_WORKSPACE_DIR. Default storage is dockmind_workspaces under system temp. NODE_ENV=production or DEMO_MODE=true requires Cloudflare Access settings.
+- Use a dedicated private DOCKMIND_WORKSPACE_DIR. Default storage is dockmind_workspaces under system temp. NODE_ENV=production or DEMO_MODE=true protects all API routes. Use the personal access settings above.
 
 ## Tests and build
 

@@ -10,6 +10,7 @@ import jwt
 from jwt.algorithms import RSAAlgorithm
 
 from backend.app.core.config import (
+    CLOUDFLARE_ACCESS_ENABLED,
     CLOUDFLARE_ACCESS_AUD,
     CLOUDFLARE_ACCESS_TEAM_DOMAIN,
     DEMO_ALLOWED_EMAILS,
@@ -171,7 +172,7 @@ access_verifier = (
         CLOUDFLARE_ACCESS_AUD,
         DEMO_ALLOWED_EMAILS,
     )
-    if CLOUDFLARE_ACCESS_TEAM_DOMAIN and CLOUDFLARE_ACCESS_AUD
+    if CLOUDFLARE_ACCESS_ENABLED
     else None
 )
 

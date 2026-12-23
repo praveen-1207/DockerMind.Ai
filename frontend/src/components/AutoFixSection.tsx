@@ -27,11 +27,11 @@ export const AutoFixSection: React.FC<AutoFixSectionProps> = ({
             className="p-2 rounded-xl bg-neutral-100 border border-black/10 hover:border-black/20 text-neutral-600 hover:text-black transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono font-medium shadow-2xs"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>BACK TO LOGS</span>
+            <span>Back to logs</span>
           </button>
           <div>
             <div className="text-xs font-mono text-[#D71920] uppercase tracking-widest font-bold">
-              [AI AUTO-FIX] // ATTEMPT {fixData.attempt_number} OF {fixData.max_attempts}
+              Suggestion {fixData.attempt_number} of {fixData.max_attempts}
             </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
               <span>{fixData.error_summary}</span>
@@ -110,9 +110,9 @@ export const AutoFixSection: React.FC<AutoFixSectionProps> = ({
 
         {/* 3 Attempt Limit Notice */}
         <div className="text-[11px] font-mono text-neutral-500 flex items-center justify-between pt-2">
-          <span>Enforcing maximum 3 AI auto-fix attempts per session.</span>
+          <span>Review each change before applying it.</span>
           <span className="text-[#D71920] font-bold tabular-nums">
-            {fixData.remaining_attempts} ATTEMPTS REMAINING
+            {fixData.remaining_attempts} attempts remaining
           </span>
         </div>
       </div>

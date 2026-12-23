@@ -33,7 +33,26 @@ async def import_public_repo(owner: str, repo: str, target: Path) -> dict:
         return dict(stars=data["stargazers_count"], size_kb=data["size"], default_branch=data["default_branch"])
     except (TimeoutError, httpx.TimeoutException):
         return {"error": "GitHub timed out. Retry or upload a ZIP."}
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError):
-        return {"error": "Cannot import public repository. Check visibility or upload a ZIP."}
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        headers = exc.response.headers
+        if status == 429 or (status == 403 and (
+                headers.get("x-ratelimit-remaining") == "0" or "retry-after" in headers)):
+            return {"error": "GitHub request limit reached. Try again later or upload a ZIP."}
+        if status in {401, 403, 451}:
+            return {"error": "GitHub denied access. Check that the repository is public and accessible."}
+        if status == 404:
+            if exc.request.url.host == "codeload.github.com":
+                return {"error": "No snapshot found. Check that the default branch contains a commit."}
+            return {"error": "Repository not found or private. Check the public GitHub URL."}
+        if 300 <= status < 400:
+            return {"error": "GitHub redirected this request. Use the current repository URL or upload a ZIP."}
+        return {"error": f"GitHub returned HTTP {status}. Retry later or upload a ZIP."}
+    except httpx.HTTPError:
+        return {"error": "The server could not reach GitHub. Retry or upload a ZIP."}
+    except (ValueError, KeyError, TypeError):
+        return {"error": "GitHub returned incomplete repository details. Retry or upload a ZIP."}
+    except OSError:
+        return {"error": "Could not save the snapshot. Check server workspace storage and permissions."}
     finally:
         archive.unlink(missing_ok=True)

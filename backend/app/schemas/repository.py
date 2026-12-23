@@ -13,8 +13,8 @@ class VerifyRepoResponse(BaseModel):
     owner: str
     stars: int = 0
     size_kb: int = 0
-    default_branch: str = "main"
-    accessible: bool = True
+    default_branch: str = ""
+    accessible: bool = False
     message: str = ""
     session_id: str = ""
 

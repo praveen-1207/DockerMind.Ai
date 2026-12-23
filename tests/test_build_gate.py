@@ -75,7 +75,7 @@ class BuildGateTests(unittest.TestCase):
                 self.assertTrue(config.is_demo_build_kill_switch_active())
 
     def test_route_rejects_build_before_starting_service(self):
-        client = TestClient(app)
+        client = TestClient(app, base_url="http://127.0.0.1")
         with (
             patch.object(
                 build_routes,
@@ -96,7 +96,7 @@ class BuildGateTests(unittest.TestCase):
         start_build.assert_not_called()
 
     def test_route_blocks_actual_build_by_default(self):
-        client = TestClient(app)
+        client = TestClient(app, base_url="http://127.0.0.1")
         with (
             patch.object(docker_build_service, "DEMO_MODE", False),
             patch.object(docker_build_service, "DEMO_BUILDS_ENABLED", False),

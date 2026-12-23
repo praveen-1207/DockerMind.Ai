@@ -13,7 +13,7 @@ SENSITIVE_NAMES = {
 EXTENSIONS = (".pem", ".key", ".crt", ".cer", ".pfx", ".p12", ".jks", ".kdbx", ".credentials")
 CREDENTIAL = re.compile(
     rb"-----BEGIN (?:[A-Z0-9 ]{1,32} )?PRIVATE KEY-----"
-    rb"|(?:gsk_|github_pat_|gh[pousr]_|sk-|xox[baprs]-)[a-z0-9_-]{12,}"
+    rb"|(?:dm1_|gsk_|github_pat_|gh[pousr]_|sk-|xox[baprs]-)[a-z0-9_-]{12,}"
     rb"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{32}"
     rb"|(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|https?)://[^/\s:@]{1,128}:[^/\s@]{1,512}@"
     rb"|(?:password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|secret(?:_access_key)?|private_key)"

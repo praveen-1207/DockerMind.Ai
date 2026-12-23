@@ -13,6 +13,11 @@ export const config = {
     { source: '/api/:path*', destination: `${origin}/api/:path*` },
   ],
   headers: [
+    { source: '/(.*)', headers: [
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+    ] },
     { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
   ],
 };

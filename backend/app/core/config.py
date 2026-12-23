@@ -52,31 +52,36 @@ def _read_bool_env(name: str, default: bool) -> bool:
 
 
 DEMO_MODE = _read_bool_env("DEMO_MODE", False)
-REQUIRE_CLOUDFLARE_ACCESS = (
-    DEMO_MODE or os.environ.get("NODE_ENV", "").casefold() == "production"
+CLOUDFLARE_ACCESS_ENABLED = _read_bool_env("CLOUDFLARE_ACCESS_ENABLED", False)
+_access_hashes = os.getenv("DOCKMIND_ACCESS_HASHES", "").strip()
+HOSTED_MODE = (
+    DEMO_MODE or CLOUDFLARE_ACCESS_ENABLED or bool(_access_hashes)
+    or os.environ.get("NODE_ENV", "").strip().casefold() == "production"
 )
 DEMO_BUILDS_ENABLED = _read_bool_env("DEMO_BUILDS_ENABLED", False)
 ISOLATED_BUILD_ENVIRONMENT_READY = False
 
 # Render sets RENDER=true for hosted services. Missing Blueprint settings must fail closed.
-if os.environ.get("RENDER", "").casefold() == "true" and not DEMO_MODE:
-    raise RuntimeError("Render requires DEMO_MODE=true and Cloudflare Access.")
-if REQUIRE_CLOUDFLARE_ACCESS and DEMO_BUILDS_ENABLED:
+if _read_bool_env("RENDER", False) and not DEMO_MODE:
+    raise RuntimeError("Render requires DEMO_MODE=true.")
+if HOSTED_MODE and DEMO_BUILDS_ENABLED:
     raise RuntimeError("Hosted deployments require DEMO_BUILDS_ENABLED=false.")
-if REQUIRE_CLOUDFLARE_ACCESS:
+if HOSTED_MODE:
     MAX_REPO_SIZE_MB = 10
     MAX_FILE_SIZE_BYTES = 1024 * 1024
 
 
-CLOUDFLARE_ACCESS_TEAM_DOMAIN = os.environ.get(
-    "CLOUDFLARE_ACCESS_TEAM_DOMAIN", ""
-).strip().lower()
-CLOUDFLARE_ACCESS_AUD = os.environ.get("CLOUDFLARE_ACCESS_AUD", "").strip()
-DEMO_ALLOWED_EMAILS = frozenset(
-    email.strip().casefold()
-    for email in os.environ.get("DEMO_ALLOWED_EMAILS", "").split(",")
-    if email.strip()
-)
+CLOUDFLARE_ACCESS_TEAM_DOMAIN = ""
+CLOUDFLARE_ACCESS_AUD = ""
+DEMO_ALLOWED_EMAILS: frozenset[str] = frozenset()
+
+# Only fingerprints of independently generated high-entropy codes belong here.
+ACCESS_HASHES: tuple[str, ...] = ()
+if not CLOUDFLARE_ACCESS_ENABLED and _access_hashes:
+    values = tuple(value.strip() for value in _access_hashes.split(","))
+    if len(values) > 100 or not all(re.fullmatch("[0-9a-f]{64}", value) for value in values):
+        raise RuntimeError("Invalid DOCKMIND_ACCESS_HASHES. Use comma-separated SHA-256 hex digests.")
+    ACCESS_HASHES = values
 
 _kill_switch_path = os.environ.get("DEMO_BUILD_KILL_SWITCH_FILE", "").strip()
 DEMO_BUILD_KILL_SWITCH_FILE = (
@@ -85,8 +90,14 @@ DEMO_BUILD_KILL_SWITCH_FILE = (
     else WORKSPACE_BASE_DIR / ".dockmind-builds-disabled"
 )
 
-if REQUIRE_CLOUDFLARE_ACCESS:
-    access_required_by = "DEMO_MODE" if DEMO_MODE else "NODE_ENV=production"
+if CLOUDFLARE_ACCESS_ENABLED:
+    CLOUDFLARE_ACCESS_TEAM_DOMAIN = os.getenv("CLOUDFLARE_ACCESS_TEAM_DOMAIN", "").strip().lower()
+    CLOUDFLARE_ACCESS_AUD = os.getenv("CLOUDFLARE_ACCESS_AUD", "").strip()
+    DEMO_ALLOWED_EMAILS = frozenset(
+        email.strip().casefold()
+        for email in os.getenv("DEMO_ALLOWED_EMAILS", "").split(",") if email.strip()
+    )
+    access_required_by = "CLOUDFLARE_ACCESS_ENABLED=true"
     if not re.fullmatch(
         r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com",
         CLOUDFLARE_ACCESS_TEAM_DOMAIN,

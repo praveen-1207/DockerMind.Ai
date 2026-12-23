@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Copy, Check, RotateCcw, FileText, ArrowLeft } from 'lucide-react';
 import { FinalReportResponse } from '../types';
-import { getDownloadZipUrl } from '../services/api';
+import { downloadReportZip } from '../services/api';
 
 interface FinalReportSectionProps {
   report: FinalReportResponse | null;
@@ -16,6 +16,7 @@ export const FinalReportSection: React.FC<FinalReportSectionProps> = ({
 }) => {
   const [copiedBuild, setCopiedBuild] = useState(false);
   const [copiedRun, setCopiedRun] = useState(false);
+  const [downloadFailed, setDownloadFailed] = useState(false);
   if (!report) return null;
 
   const handleCopyBuild = () => {
@@ -53,12 +54,9 @@ export const FinalReportSection: React.FC<FinalReportSectionProps> = ({
             className="p-2 rounded-xl bg-neutral-100 border border-black/10 hover:border-black/20 text-neutral-600 hover:text-black transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono font-medium shadow-2xs"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>BACK</span>
+            <span>Back</span>
           </button>
           <div>
-            <div className="text-xs font-mono text-neutral-500 uppercase tracking-widest font-semibold">
-              [STAGE 07] // SUMMARY & ARTIFACTS
-            </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
               <span>{report.project_name} static report</span>
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
@@ -67,14 +65,24 @@ export const FinalReportSection: React.FC<FinalReportSectionProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <a
-            href={getDownloadZipUrl(report.session_id)}
-            download
+          {downloadFailed && <p role="alert">Download unavailable. Retry later.</p>}
+          <button
+            onClick={async () => {
+              setDownloadFailed(false);
+              try {
+                const url = URL.createObjectURL(await downloadReportZip(report.session_id));
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'docker-config.zip';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              } catch { setDownloadFailed(true); }
+            }}
             className="px-5 py-2.5 rounded-xl bg-[#D71920] hover:bg-[#b8141a] text-white text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_20px_rgba(215,25,32,0.25)] transition-all cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Download Config ZIP</span>
-          </a>
+          </button>
 
           <button
             type="button"

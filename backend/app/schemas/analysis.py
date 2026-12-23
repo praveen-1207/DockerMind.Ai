@@ -28,6 +28,8 @@ class ProjectAnalysisResponse(BaseModel):
     port: int = 8000
     env_variables: list[str] = Field(default_factory=list)
     private_snapshot: bool = False
+    generation_issue: str = ""
+    next_standalone: bool = False
     has_node_build: bool = False
     has_dockerfile: bool = False
     has_compose: bool = False

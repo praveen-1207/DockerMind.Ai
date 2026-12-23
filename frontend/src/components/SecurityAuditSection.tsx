@@ -29,14 +29,11 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
             className="p-2 rounded-xl bg-neutral-100 border border-black/10 hover:border-black/20 text-neutral-600 hover:text-black transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono font-medium shadow-2xs"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>BACK</span>
+            <span>Back</span>
           </button>
           <div>
-            <div className="text-xs font-mono text-neutral-500 uppercase tracking-widest font-semibold">
-              [STAGE 05] // SECURITY & HARDENING
-            </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
-              <span>Static Container Audit</span>
+              <span>Security findings</span>
               {audit.passed ? (
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" />
               ) : (
@@ -59,15 +56,13 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
           <ArrowRight className="w-4 h-4" />
         </button>}
       </div>
-      <p className="mb-4 text-sm">Static rules only. No image build, runtime tests or compliance certification.
-        {!canCheck && ' Build services are unavailable. Download findings here or return to the configuration for files.'}
-      </p>
+      <p className="mb-4 text-sm text-neutral-600">Static review only. No image was built or run. Findings do not certify compliance.</p>
 
       {/* Main Glass Card */}
       <div className="nothing-card rounded-2xl p-6 sm:p-8 space-y-6">
         {/* Score & Metric Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
-          <div className="p-5 rounded-xl bg-neutral-50/90 border border-black/15 flex flex-col items-center justify-center sm:col-span-1 shadow-2xs">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-4">
+          <div className="p-5 rounded-xl bg-neutral-50/90 border border-black/15 flex flex-col items-center justify-center col-span-2 sm:col-span-1 shadow-2xs">
             <div className={`text-4xl font-black font-mono tabular-nums ${audit.score >= 80 ? 'text-black' : 'text-[#D71920]'}`}>
               {audit.score}
             </div>
@@ -78,14 +73,14 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
 
           <div className="p-4 bg-neutral-50/80 rounded-xl border border-black/10 flex flex-col justify-center">
             <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">Critical</div>
-            <div className={`text-2xl font-bold font-mono mt-0.5 tabular-nums ${audit.critical_count > 0 ? 'text-[#D71920]' : 'text-neutral-400'}`}>
+            <div className={`text-2xl font-bold font-mono mt-0.5 tabular-nums ${audit.critical_count > 0 ? 'text-[#D71920]' : 'text-neutral-500'}`}>
               {audit.critical_count}
             </div>
           </div>
 
           <div className="p-4 bg-neutral-50/80 rounded-xl border border-black/10 flex flex-col justify-center">
             <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">High Risk</div>
-            <div className={`text-2xl font-bold font-mono mt-0.5 tabular-nums ${audit.high_count > 0 ? 'text-[#D71920]' : 'text-neutral-400'}`}>
+            <div className={`text-2xl font-bold font-mono mt-0.5 tabular-nums ${audit.high_count > 0 ? 'text-[#D71920]' : 'text-neutral-500'}`}>
               {audit.high_count}
             </div>
           </div>
@@ -108,7 +103,7 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
         {/* Findings List */}
         <div className="space-y-3">
           <div className="text-xs font-mono font-bold uppercase tracking-wider text-black">
-            Audit Findings & Hardening Recommendations ({audit.issues.length})
+            Findings ({audit.issues.length})
           </div>
 
           {audit.issues.length === 0 ? (
@@ -120,10 +115,10 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
             audit.issues.map((issue, idx) => (
               <div
                 key={idx}
-                className="p-4 bg-neutral-50/90 border border-black/10 rounded-xl text-xs font-mono space-y-2 shadow-2xs"
+                className="p-4 bg-neutral-50/90 border border-black/10 rounded-xl text-sm space-y-2 shadow-2xs"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
                       issue.severity === 'critical' || issue.severity === 'high'
                         ? 'bg-[#D71920]/15 text-[#D71920] border border-[#D71920]/30'
@@ -132,7 +127,7 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
                       {issue.severity}
                     </span>
                     <span className="font-bold text-black">{issue.title}</span>
-                    <span className="text-[10px] text-neutral-400">[{issue.rule_id}]</span>
+                    <span className="text-[10px] text-neutral-500">[{issue.rule_id}]</span>
                   </div>
                   {issue.line && (
                     <span className="text-neutral-500 text-[11px]">
@@ -141,8 +136,8 @@ export const SecurityAuditSection: React.FC<SecurityAuditSectionProps> = ({
                   )}
                 </div>
                 <p className="text-neutral-600 leading-relaxed font-medium">{issue.description}</p>
-                <div className="pt-1 text-[11px] text-black flex items-start gap-1">
-                  <span className="text-[#D71920] font-bold shrink-0">SOLUTION:</span>
+                <div className="pt-1 text-sm text-black">
+                  <span className="text-[#D71920] font-bold shrink-0">Recommendation </span>
                   <span className="text-neutral-700 font-medium">{issue.recommendation}</span>
                 </div>
               </div>

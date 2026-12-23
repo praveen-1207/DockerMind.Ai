@@ -10,10 +10,11 @@ import zipfile
 from pathlib import Path
 
 import httpx
-import jwt
+import secrets
+from hashlib import sha256
 import uvicorn
 import yaml
-from cryptography.hazmat.primitives.asymmetric import rsa
+
 
 
 def sample_project() -> bytes:
@@ -39,25 +40,14 @@ def verify(github: bool):
     env = {item["key"]: item["value"] for item in service["envVars"] if "value" in item}
     with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
         os.environ.update(env)
-        os.environ.update(
-            RENDER="true", DOCKMIND_WORKSPACE_DIR=folder,
-            CLOUDFLARE_ACCESS_TEAM_DOMAIN="fixture.cloudflareaccess.com",
-            CLOUDFLARE_ACCESS_AUD="local-audience",
-            DEMO_ALLOWED_EMAILS="first@example.com,second@example.com",
-        )
-        from backend.app.core.demo_access import access_verifier
+        for key in ("CLOUDFLARE_ACCESS_TEAM_DOMAIN", "CLOUDFLARE_ACCESS_AUD", "DEMO_ALLOWED_EMAILS"):
+            os.environ.pop(key, None)
+        codes = ["dm1_" + secrets.token_urlsafe(32) for _ in range(2)]
+        os.environ.update(RENDER="true", DOCKMIND_WORKSPACE_DIR=folder,
+                          DOCKMIND_ACCESS_HASHES=",".join(sha256(c.encode()).hexdigest() for c in codes))
 
-        # Substitute only the cached public key. Exercise the real verification path.
-        private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        access_verifier._keys = {"local": private.public_key()}
-        access_verifier._keys_expire_at = time.monotonic() + 180
-
-        def identity(email="first@example.com", **overrides):
-            claims = {"iss": "https://fixture.cloudflareaccess.com", "sub": email,
-                      "email": email, "aud": ["local-audience"], "exp": int(time.time()) + 120}
-            claims.update(overrides)
-            token = jwt.encode(claims, private, algorithm="RS256", headers={"kid": "local"})
-            return {"Cf-Access-Jwt-Assertion": token}
+        def identity(index=0):
+            return {"Authorization": "Bearer " + codes[index]}
 
         sock.bind(("127.0.0.1", 0))
         command = service["startCommand"].split()
@@ -78,8 +68,7 @@ def verify(github: bool):
                               trust_env=False, timeout=60) as client:
                 assert client.get(service["healthCheckPath"]).status_code == 200
                 for headers in ({}, {"Cf-Access-Authenticated-User-Email": "first@example.com"},
-                                {"Cf-Access-Jwt-Assertion": "invalid"}, identity(exp=1),
-                                identity(aud=["other"]), identity("other@example.com")):
+                                {"Cf-Access-Jwt-Assertion": "invalid"}, {"Authorization": "Bearer invalid"}):
                     assert client.get("/api/health", headers=headers).status_code == 401
                 assert client.options("/api/health", headers={"Origin": "https://example.org",
                     "Access-Control-Request-Method": "GET"}).status_code == 401
@@ -93,7 +82,7 @@ def verify(github: bool):
                 uploaded = client.post("/api/project/upload", files={"file": ("app.zip", sample_project())})
                 sid = uploaded.raise_for_status().json()["session_id"]
                 body = {"session_id": sid}
-                assert client.post("/api/project/analyze", headers=identity("second@example.com"),
+                assert client.post("/api/project/analyze", headers=identity(1),
                                    json=body).status_code == 404
                 assert client.post("/api/project/analyze", json=body).json()["language"] == "Python"
                 audit = client.post("/api/docker/security-audit", json=body).raise_for_status().json()
@@ -104,6 +93,10 @@ def verify(github: bool):
                 assert "issues" in client.post("/api/docker/security-audit", json=body).raise_for_status().json()
                 for simulated in [False, True]:
                     assert client.post("/api/docker/build", json=dict(body, simulate_build=simulated)).status_code == 503
+                for path in ("/api/docker/generate", "/api/docker/security-audit", "/api/project/advice"):
+                    assert client.post(path, headers=identity(1), json=body).status_code == 404
+                assert client.get(f"/api/report/{sid}/download-zip", headers=identity(1)).status_code == 404
+                assert client.delete(f"/api/project/{sid}", headers=identity(1)).status_code == 404
                 download = client.get(f"/api/report/{sid}/download-zip")
                 with zipfile.ZipFile(io.BytesIO(download.content)) as bundle:
                     for filename, field in [("Dockerfile", "dockerfile"), (".dockerignore", "dockerignore"),
@@ -116,7 +109,7 @@ def verify(github: bool):
                 assert client.post("/api/project/analyze", json=body).status_code == 404
                 assert client.get(f"/api/report/{sid}/download-zip").status_code == 404
                 print("PASS oversize rejection, cleanup, original finding, Compose, bundle contents and expiry")
-                print("PASS loopback health, signed Access, isolation, ZIP, analysis, audit, bundle and build gates")
+                print("PASS loopback health, personal codes, isolation, ZIP, analysis, audit, bundle and build gates")
                 if github:
                     repo = client.post("/api/repository/verify", json={
                         "github_url": "https://github.com/octocat/Hello-World"}).json()

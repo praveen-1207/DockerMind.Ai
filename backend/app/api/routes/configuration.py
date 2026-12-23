@@ -16,7 +16,11 @@ def generate_docker_configuration(req: GenerateDockerConfigRequest):
     try:
         # Run analysis to extract baseline specs
         analysis_data = analyze_session_project(session_id=req.session_id).model_dump()
+        if analysis_data["generation_issue"]:
+            raise HTTPException(422, analysis_data["generation_issue"])
         return generate_configurations_for_session(req, analysis_data)
+    except HTTPException:
+        raise
     except ValueError:
         raise HTTPException(422, "Check the startup command, port and image. Credentials and unsafe overrides are rejected.")
     except FileNotFoundError as e:

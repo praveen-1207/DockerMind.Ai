@@ -44,15 +44,15 @@ class PhaseTwo(unittest.TestCase):
             self.assertIn("requires DEMO_MODE" if demo == "false" else "require DEMO_BUILDS", result.stderr)
 
     def test_duplicate_assertions_are_rejected(self):
-        with patch.object(main, "REQUIRE_CLOUDFLARE_ACCESS", True), patch.object(
+        with patch.object(main, "CLOUDFLARE_ACCESS_ENABLED", True), patch.object(
             main, "verify_access_assertion"
-        ) as verifier, TestClient(main.app) as client:
+        ) as verifier, TestClient(main.app, base_url="http://127.0.0.1") as client:
             response = client.get("/api/health", headers=[("Cf-Access-Jwt-Assertion", "fixture")] * 2)
             self.assertEqual(response.status_code, 401)
             verifier.assert_not_awaited()
 
     def test_busy_and_full_imports(self):
-        with TestClient(main.app) as client:
+        with TestClient(main.app, base_url="http://127.0.0.1") as client:
             with patch.object(main, "imports", asyncio.Semaphore(0)):
                 self.assertEqual(client.post("/api/project/upload").status_code, 429)
                 self.assertEqual(client.get("/").status_code, 200)
@@ -60,7 +60,7 @@ class PhaseTwo(unittest.TestCase):
                 self.assertEqual(client.post("/api/repository/verify").status_code, 503)
 
     def test_storage_failure_removes_unmarked_session(self):
-        with TestClient(main.app) as client, patch.object(
+        with TestClient(main.app, base_url="http://127.0.0.1") as client, patch.object(
             Path, "write_text", side_effect=OSError(28, "fixture storage full")
         ):
             result = client.post("/api/project/upload", files={"file": ("test.zip", zipped("main.py"))})
@@ -73,7 +73,7 @@ class PhaseTwo(unittest.TestCase):
                  ("NUL.txt", b""), ("folder./app", b""), ("folder/main.py ", b"")]
         for name, payload in cases:
             with self.subTest(name=name):
-                with TestClient(main.app) as client:
+                with TestClient(main.app, base_url="http://127.0.0.1") as client:
                     result = client.post("/api/project/upload", files={"file": ("test.zip", zipped(name, payload))})
                     self.assertEqual(result.status_code, 400)
                     self.assertFalse(list(self.root.iterdir()))
@@ -107,6 +107,28 @@ class PhaseTwo(unittest.TestCase):
             expected = ["api.github.com"] + (["codeload.github.com"] if case == "snapshot_redirect" else [])
             self.assertEqual(hosts, expected)
             self.assertFalse(list(self.root.iterdir()))
+
+    def test_import_failures_have_no_snapshot(self):
+        for status, headers, expected in [
+            (404, {}, "not found or private"),
+            (403, {}, "denied access"),
+            (403, {"x-ratelimit-remaining": "0"}, "request limit"),
+            (429, {}, "request limit"),
+            (503, {}, "HTTP 503"),
+        ]:
+            with self.subTest(status=status), TestClient(main.app, base_url="http://127.0.0.1") as client:
+                def respond(request):
+                    return httpx.Response(status, headers=headers, text="upstream diagnostics")
+
+                upstream = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+                with patch.object(github_service.httpx, "AsyncClient", return_value=upstream):
+                    data = client.post("/api/repository/verify", json={
+                        "github_url": "https://github.com/fixture/repo"
+                    }).json()
+                self.assertIn(expected, data["message"])
+                self.assertNotIn("upstream diagnostics", data["message"])
+                self.assertFalse(any(data[key] for key in ("accessible", "valid", "session_id", "default_branch")))
+                self.assertFalse(list(self.root.iterdir()))
 
     def test_single_exact_edit_only(self):
         sid, folder = project_service.create_session()

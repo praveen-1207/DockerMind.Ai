@@ -67,10 +67,20 @@ def validate_and_extract_zip(zip_path: Path, target_dir: Path) -> tuple[bool, in
                     files.append((item, parts))
             if not files:
                 return False, 0, 0, "Archive contains no project files."
-            unwrap = all(len(parts) > 1 and parts[0] == files[0][1][0] for _, parts in files)
+            unwrap = int(all(len(parts) > 1 and parts[0] == files[0][1][0] for _, parts in files))
+            # A second ZIP wrapper can hide the manifest. Only unwrap a shared
+            # prefix, never select one app from a repository with siblings.
+            first = min(parts for _, parts in files)
+            last = max(parts for _, parts in files)
+            for depth in range(2, min(len(first), len(last))):
+                if first[:depth] != last[:depth]:
+                    break
+                if any(parts[depth:] == ["package.json"] for _, parts in files):
+                    unwrap = depth
+                    break
             target_dir.mkdir(mode=0o700)
             for item, parts in files:
-                dest = target_dir.joinpath(*parts[int(unwrap):])
+                dest = target_dir.joinpath(*parts[unwrap:])
                 if not dest.resolve().is_relative_to(target_dir.resolve()):
                     return False, 0, 0, "Unsafe archive path."
                 dest.parent.mkdir(parents=True, exist_ok=True)

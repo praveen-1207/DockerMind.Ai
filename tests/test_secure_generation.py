@@ -29,7 +29,7 @@ class Generation(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(project_service, "WORKSPACE_BASE_DIR", self.root))
-        self.client = self.enterContext(TestClient(app))
+        self.client = self.enterContext(TestClient(app, base_url="http://127.0.0.1"))
 
     def upload(self, files):
         response = self.client.post("/api/project/upload", files={"file": ("project.zip", project(files))})
@@ -47,6 +47,45 @@ class Generation(unittest.TestCase):
         self.assertFalse(set(service) & {"privileged", "volumes", "environment", "cap_add"})
         self.assertNotIn("docker.sock", str(output))
         return sid, output
+
+    def test_next_app_upload(self):
+        package = {"dependencies": {"next": "15", "react": "19"},
+                   "scripts": {"build": "next build", "start": "next start"}}
+        for standalone in (False, True):
+            files = {"outer/project/package.json": "\ufeff" + json.dumps(package),
+                     "outer/project/app/layout.tsx": "", "outer/project/app/page.tsx": "",
+                     "outer/project/app/(admin)/page.tsx": "", "outer/project/components/types.ts": ""}
+            if standalone:
+                files["outer/project/next.config.ts"] = "export default { output: 'standalone' }"
+            sid, output = self.generate(files)
+            info = self.client.post("/api/project/analyze", json={"session_id": sid}).json()
+            self.assertEqual((info["language"], info["framework"], info["port"]), ("TypeScript", "Next.js", 3000))
+            self.assertEqual(info["entry_point"], "app/page.tsx")
+            self.assertEqual(len(info["dependencies"]), 2)
+            self.assertIn("RUN npm run build", output["dockerfile"])
+            self.assertEqual(".next/standalone" in output["dockerfile"], standalone)
+            self.assertIn('CMD ["node", "server.js"]' if standalone else 'CMD ["npm", "start"]', output["dockerfile"])
+
+    def test_partial_next_upload_explains_missing_manifest(self):
+        sid = self.upload({"app/layout.tsx": "", "app/page.tsx": "", "components/types.ts": ""})
+        body = {"session_id": sid}
+        data = self.client.post("/api/project/analyze", json=body).json()
+        self.assertEqual(data["framework"], "Next.js (inferred)")
+        self.assertIn("package.json", data["generation_issue"])
+        self.assertNotIn("nginx", data["startup_command"])
+        response = self.client.post("/api/docker/generate", json=body)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["detail"], data["generation_issue"])
+
+    def test_echoed_static_defaults_and_unsafe_override(self):
+        sid = self.upload({"index.html": "hello"})
+        data = self.client.post("/api/project/analyze", json={"session_id": sid}).json()
+        body = dict(session_id=sid, port_override=data["port"], startup_command_override=data["startup_command"])
+        response = self.client.post("/api/docker/generate", json=body)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('CMD ["nginx", "-g", "daemon off;"]', response.json()["dockerfile"])
+        body["startup_command_override"] += "; unexpected"
+        self.assertEqual(self.client.post("/api/docker/generate", json=body).status_code, 422)
 
     def test_python_without_manifest(self):
         _, output = self.generate({"main.py": "print(1)"})

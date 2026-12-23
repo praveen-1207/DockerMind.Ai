@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr
 
-from backend.app.core.config import DEMO_ALLOWED_EMAILS, DEMO_MODE, WORKSPACE_BASE_DIR
+from backend.app.core.config import CLOUDFLARE_ACCESS_ENABLED, DEMO_ALLOWED_EMAILS, DEMO_MODE, WORKSPACE_BASE_DIR
 
 
 email = ContextVar("verified_email", default="")
@@ -45,7 +45,7 @@ def load_settings() -> AppSettings | None:
     value = os.environ.get("DOCKMIND_GITHUB_APP_FILE")
     if not value:
         return None
-    if not DEMO_MODE or os.getenv("RENDER", "").lower() == "true":
+    if not CLOUDFLARE_ACCESS_ENABLED or not DEMO_MODE or os.getenv("RENDER", "").strip().lower() in {"true", "1", "yes", "on"}:
         raise RuntimeError("Private imports require an authenticated dedicated host.")
     try:
         file = Path(value)

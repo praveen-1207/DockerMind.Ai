@@ -21,7 +21,8 @@ export function createApiProxyMiddleware(
       ...req.headers,
       host: `127.0.0.1:${fastApiPort}`,
     };
-    if (typeof assertion === 'string') {
+    delete headers['cf-access-authenticated-user-email'];
+    if (requireAccessAssertion && typeof assertion === 'string') {
       headers['cf-access-jwt-assertion'] = assertion;
     } else {
       delete headers['cf-access-jwt-assertion'];

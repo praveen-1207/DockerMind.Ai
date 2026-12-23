@@ -38,12 +38,9 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
             className="p-2 rounded-xl bg-neutral-100 border border-black/10 hover:border-black/20 text-neutral-600 hover:text-black transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono font-medium shadow-2xs"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>BACK</span>
+            <span>Back</span>
           </button>
           <div>
-            <div className="text-xs font-mono text-neutral-500 uppercase tracking-widest font-semibold">
-              [STAGE 06] // STATIC CHECK
-            </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
               <span>Dockerfile check</span>
               {status?.status === 'building' && (
@@ -61,7 +58,7 @@ export const BuildSection: React.FC<BuildSectionProps> = ({
               className="px-5 py-2.5 rounded-xl bg-[#D71920] hover:bg-[#b8141a] text-white text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_20px_rgba(215,25,32,0.35)] transition-all cursor-pointer animate-pulse"
             >
               <Wrench className="w-3.5 h-3.5" />
-              <span>Diagnose Error with AI</span>
+              <span>Review suggested fix</span>
             </button>
           )}
 

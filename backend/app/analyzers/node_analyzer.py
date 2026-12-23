@@ -18,7 +18,7 @@ def analyze_node_project(project_dir: Path, framework: str) -> dict:
 
     if pkg_file.is_file():
         try:
-            with open(pkg_file, "r", encoding="utf-8") as f:
+            with open(pkg_file, "r", encoding="utf-8-sig") as f:
                 data = json.load(f)
 
             scripts = data.get("scripts", {})

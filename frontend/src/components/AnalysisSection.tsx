@@ -30,7 +30,7 @@ const TreeNode: React.FC<{ node: FileTreeNode; level?: number }> = ({ node, leve
   if (node.is_dir) {
     return (
       <div className="font-mono text-xs">
-        <div
+        <button type="button" aria-expanded={isOpen}
           onClick={() => setIsOpen(!isOpen)}
           className="flex items-center gap-1.5 py-1 px-1.5 hover:bg-neutral-100 rounded cursor-pointer text-neutral-700 hover:text-black"
           style={{ paddingLeft: `${level * 14 + 6}px` }}
@@ -38,7 +38,7 @@ const TreeNode: React.FC<{ node: FileTreeNode; level?: number }> = ({ node, leve
           {isOpen ? <ChevronDown className="w-3.5 h-3.5 text-[#D71920]" /> : <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />}
           <Folder className="w-3.5 h-3.5 text-neutral-800" />
           <span className="font-medium">{node.name}</span>
-        </div>
+        </button>
         {isOpen && node.children && (
           <div>
             {node.children.map((child) => (
@@ -86,30 +86,13 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
 
   const handleGenerate = () => {
     onProceedToConfig({
-      port: customPort,
-      startupCommand: customStartupCmd,
+      port: customPort === data.port ? undefined : customPort,
+      startupCommand: customStartupCmd === data.startup_command ? undefined : customStartupCmd,
     });
   };
 
   return (
     <div className="w-full max-w-4xl mx-auto py-6 animate-fade-in">
-      {!data.private_snapshot && (
-        <div className="mb-5 rounded-xl border border-black/10 p-4 text-sm">
-          <button disabled={pending} className="font-bold underline cursor-pointer" onClick={async () => {
-            setPending(true);
-            setAdvice('');
-            try {
-              setAdvice(await requestAdvice(data.session_id));
-            } catch (error) {
-              setAdvice(error instanceof Error ? error.message : 'AI unavailable');
-            } finally {
-              setPending(false);
-            }
-          }}>{pending ? 'Requesting tips...' : 'Get AI Docker security tips'}</button>
-          <p className="text-xs text-neutral-600">Only the language category may go to the configured AI provider. Verify suggestions before use.</p>
-          <p role="status" className="whitespace-pre-wrap break-words">{advice}</p>
-        </div>
-      )}
       {/* Stage Header */}
       <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
         <div className="flex items-center gap-3">
@@ -118,14 +101,11 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
             className="p-2 rounded-xl bg-neutral-100 border border-black/10 hover:border-black/20 text-neutral-600 hover:text-black transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono font-medium shadow-2xs"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>BACK</span>
+            <span>{data.generation_issue ? 'Choose another project' : 'Back'}</span>
           </button>
           <div>
-            <div className="text-xs font-mono text-neutral-500 uppercase tracking-widest font-semibold">
-              [STAGE 03] // STACK ARCHITECTURE
-            </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
-              <span>{data.project_name}</span>
+              <span>{data.project_name === 'repo' ? 'Project stack' : data.project_name}</span>
               <span className="text-xs font-mono px-2 py-0.5 rounded bg-neutral-100 text-[#D71920] border border-black/10 font-bold">
                 {data.framework}
               </span>
@@ -135,7 +115,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
 
         <button
           onClick={handleGenerate}
-          disabled={loading || customPort < 1 || customPort > 65535 || !customStartupCmd.trim()}
+          disabled={loading || !!data.generation_issue || customPort < 1 || customPort > 65535 || !customStartupCmd.trim()}
           className="px-6 py-2.5 rounded-xl bg-[#D71920] hover:bg-[#b8141a] text-white text-xs font-mono font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_20px_rgba(215,25,32,0.25)] transition-all cursor-pointer"
         >
           {loading ? (
@@ -145,79 +125,79 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
             </>
           ) : (
             <>
-              <span>Generate Docker Configuration</span>
+              <span>Generate Docker files</span>
               <ArrowRight className="w-4 h-4" />
             </>
           )}
         </button>
       </div>
 
+      {data.generation_issue && (
+        <div role="alert" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          {data.generation_issue}
+        </div>
+      )}
+
       {/* Main Glass Card */}
       <div className="nothing-card rounded-2xl p-6 sm:p-8 space-y-6">
         {/* Metric Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="p-4 bg-neutral-50/80 rounded-xl border border-black/10">
-            <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">Language</div>
+            <div className="text-sm font-medium text-neutral-600">Language</div>
             <div className="text-base font-bold text-black font-mono mt-1">{data.language}</div>
           </div>
 
           <div className="p-4 bg-neutral-50/80 rounded-xl border border-black/10">
-            <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">Package Manager</div>
+            <div className="text-sm font-medium text-neutral-600">Package manager</div>
             <div className="text-base font-bold text-black font-mono mt-1">{data.package_manager}</div>
           </div>
 
           <div className="p-4 bg-neutral-50/80 rounded-xl border border-black/10">
-            <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">Entry Point</div>
+            <div className="text-sm font-medium text-neutral-600">Entry point</div>
             <div className="text-base font-bold text-black font-mono mt-1 truncate" title={data.entry_point}>
               {data.entry_point || 'None'}
             </div>
           </div>
 
-          <div className="p-4 bg-neutral-50/80 rounded-xl border border-black/10">
-            <div className="text-[10px] font-mono font-bold text-neutral-500 uppercase">Target Port</div>
-            <div className="text-base font-bold text-[#D71920] font-mono mt-1 tabular-nums">
-              {customPort}
-            </div>
-          </div>
         </div>
 
         {/* Runtime Parameters (Customizable) */}
         <div className="bg-neutral-50/80 rounded-xl p-5 border border-black/10">
           <div className="flex items-center justify-between mb-3">
-            <div className="text-xs font-mono font-bold uppercase tracking-wider text-black flex items-center gap-2">
+            <div className="text-sm font-semibold text-black flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-[#D71920]" />
-              <span>Runtime Execution Parameters</span>
+              <span>Runtime settings</span>
             </div>
             <button
               type="button"
-              hidden={data.private_snapshot}
+              hidden={data.private_snapshot || !!data.generation_issue}
               onClick={() => setIsEditing(!isEditing)}
               className="text-xs font-mono font-bold text-[#D71920] hover:text-black flex items-center gap-1 cursor-pointer transition-colors"
             >
               {isEditing ? <Check className="w-3.5 h-3.5" /> : <Edit2 className="w-3.5 h-3.5" />}
-              <span>{isEditing ? 'DONE EDITING' : 'CUSTOMIZE'}</span>
+              <span>{isEditing ? 'Done' : 'Edit'}</span>
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
             <div>
-              <label className="text-neutral-500 block mb-1 uppercase text-[10px] font-bold">Container Startup Command</label>
+              <label className="text-neutral-600 block mb-1 text-sm font-medium">Startup command</label>
               {isEditing ? (
                 <input
                   type="text"
-                  value={customStartupCmd}
+                  aria-label="Startup command" value={customStartupCmd}
                   onChange={(e) => setCustomStartupCmd(e.target.value)}
                   className="w-full bg-white border border-[#D71920]/60 rounded-lg px-3 py-2 text-black focus:outline-none shadow-2xs"
                 />
               ) : (
                 <div className="bg-white rounded-lg px-3 py-2 text-neutral-900 border border-black/10 truncate font-medium">
-                  {customStartupCmd}
+                  {customStartupCmd || 'Requires package.json'}
                 </div>
               )}
             </div>
 
             <div>
-              <label className="text-neutral-500 block mb-1 uppercase text-[10px] font-bold">Application Port</label>
+              <label className="text-neutral-600 block mb-1 text-sm font-medium">Port</label>
               {isEditing ? (
                 <input
                   type="number"
@@ -241,7 +221,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
           <div className="bg-neutral-50/80 rounded-xl p-4 border border-black/10">
             <div className="flex items-center gap-2 text-xs font-mono font-bold text-black mb-3 uppercase tracking-wider">
               <FolderTree className="w-4 h-4 text-neutral-600" />
-              <span>Repository Structure</span>
+              <span>Project files</span>
             </div>
             <div className="max-h-56 overflow-y-auto pr-1">
               {data.structure_tree.length > 0 ? (
@@ -262,7 +242,7 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
               {data.dependencies.length > 5 && (
                 <input
                   type="text"
-                  placeholder="FILTER..."
+                  aria-label="Filter dependencies" placeholder="Filter..."
                   value={depSearch}
                   onChange={(e) => setDepSearch(e.target.value)}
                   className="bg-white border border-black/15 rounded px-2 py-0.5 text-[10px] font-mono text-black focus:outline-none w-24"
@@ -289,6 +269,23 @@ export const AnalysisSection: React.FC<AnalysisSectionProps> = ({
           </div>
         </div>
       </div>
+      {!data.private_snapshot && (
+        <div className="mt-5 rounded-xl border border-neutral-200 bg-white px-5 py-4 text-sm">
+          <button disabled={pending} className="font-semibold text-[#bd151d] hover:underline" onClick={async () => {
+            setPending(true);
+            setAdvice('');
+            try {
+              setAdvice(await requestAdvice(data.session_id));
+            } catch (error) {
+              setAdvice(error instanceof Error ? error.message : 'AI unavailable');
+            } finally {
+              setPending(false);
+            }
+          }}>{pending ? 'Requesting tips...' : 'Get AI security tips'}</button>
+          <p className="mt-1 text-sm text-neutral-600">Only the project language is shared with AI. Review suggestions before use.</p>
+          <p role="status" className="whitespace-pre-wrap break-words leading-relaxed not-empty:mt-3">{advice}</p>
+        </div>
+      )}
     </div>
   );
 };

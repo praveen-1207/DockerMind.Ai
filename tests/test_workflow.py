@@ -34,7 +34,7 @@ class Workflow(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(projects, "WORKSPACE_BASE_DIR", self.root))
         self.enterContext(patch.object(builds, "BUILD_SESSIONS", {}))
-        self.client = self.enterContext(TestClient(app))
+        self.client = self.enterContext(TestClient(app, base_url="http://127.0.0.1"))
 
     def upload(self, data):
         return self.client.post("/api/project/upload", files={"file": ("code.zip", data)})

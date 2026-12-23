@@ -38,9 +38,9 @@ import { AutoFixSection } from './components/AutoFixSection';
 import { FinalReportSection } from './components/FinalReportSection';
 import { AlertCircle } from 'lucide-react';
 
-export default function App() {
+export default function App({ initialHealth, onSignOut }: {initialHealth: HealthStatus; onSignOut?: () => void}) {
   // System Health & Modals
-  const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [health, setHealth] = useState<HealthStatus | null>(initialHealth);
   const [healthModalOpen, setHealthModalOpen] = useState(false);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
   const [healthLoading, setHealthLoading] = useState(false);
@@ -87,6 +87,8 @@ export default function App() {
     }
   };
 
+  useEffect(() => { window.scrollTo(0, 0); }, [activeStage]);
+
   // Load Initial Health
   const loadHealth = async () => {
     try {
@@ -94,14 +96,13 @@ export default function App() {
       const data = await fetchHealth();
       setHealth(data);
     } catch (err) {
-      setGeneralError(err instanceof Error ? err.message : 'API unavailable. Retry from engine status.');
+      setHealth(null);
     } finally {
       setHealthLoading(false);
     }
   };
 
   useEffect(() => {
-    loadHealth();
     const result = window.location.hash;
     if (!result.startsWith('#github-')) return;
     window.history.replaceState(null, '', window.location.pathname);
@@ -377,6 +378,7 @@ export default function App() {
     <div className="min-h-screen bg-white text-neutral-900 flex flex-col font-sans selection:bg-[#D71920]/20 selection:text-[#D71920] nothing-grid">
       {/* Top Navbar */}
       <Navbar
+        onSignOut={onSignOut}
         health={health}
         onOpenHealthModal={() => setHealthModalOpen(true)}
         onOpenHelpModal={() => setGuideModalOpen(true)}
@@ -399,7 +401,12 @@ export default function App() {
 
       {/* Main Dedicated Stage Viewport */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 flex flex-col">
-        {/* Error Notification Banner */}
+        {!health && !healthLoading && (
+          <div role="alert" className="mx-auto my-2 flex items-center gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm">
+            Unable to connect to DockerMind.
+            <button onClick={loadHealth} className="font-semibold underline">Retry</button>
+          </div>
+        )}
         {generalError && (
           <div className="my-3 p-4 rounded-xl bg-rose-50 border border-[#D71920]/40 text-rose-900 text-xs font-mono flex items-center justify-between gap-3 animate-fade-in shadow-xs">
             <div className="flex items-center gap-2 font-bold">
@@ -410,7 +417,7 @@ export default function App() {
               onClick={() => setGeneralError(null)}
               className="text-xs uppercase px-2.5 py-1 rounded bg-white hover:bg-neutral-100 text-neutral-800 border border-black/10 cursor-pointer font-bold"
             >
-              DISMISS
+              Dismiss
             </button>
           </div>
         )}
@@ -429,8 +436,10 @@ export default function App() {
             }}>Remove workspace</button>
           </aside>
         )}
-        {sessionId && !analysisData?.private_snapshot && (
+        {activeStage !== 'input' && sessionId && !analysisData?.private_snapshot && (
           <ProgressTracker
+            showChecks={Boolean(health?.static_check_available)}
+            disabled={loading}
             currentStage={activeStage}
             maxUnlockedStage={maxUnlockedStage}
             onSelectStage={(stage) => setActiveStage(stage)}
@@ -438,7 +447,7 @@ export default function App() {
         )}
 
         {/* DEDICATED STAGE VIEW (Only the currently selected stage is active!) */}
-        <div className="flex-1 flex flex-col justify-center">
+        <div className={activeStage === 'input' ? 'flex flex-1 flex-col' : 'workflow'}>
           {activeStage === 'input' && health?.private_import_available && <PrivateRepository disabled={loading} />}
           {activeStage === 'input' && (
             <HeroSection
@@ -461,13 +470,13 @@ export default function App() {
             <>
             {analysisData.has_dockerfile && !configData && (
               <button className="underline py-3" disabled={loading} onClick={() => handleRunSecurityAudit(true)}>
-                {loading ? 'Processing...' : 'Audit original Dockerfile before generating files'}
+                {loading ? 'Processing...' : 'Audit original Dockerfile'}
               </button>
             )}
             <AnalysisSection
               data={analysisData}
               onProceedToConfig={handleGenerateConfig}
-              onBack={() => analysisData.private_snapshot ? handleReset() : setActiveStage('verified')}
+              onBack={() => analysisData.private_snapshot || analysisData.generation_issue ? handleReset() : setActiveStage('verified')}
               loading={loading}
             />
             </>
@@ -528,24 +537,6 @@ export default function App() {
         </div>
       </main>
 
-      {/* Minimalist Nothing White Edition Footer */}
-      <footer className="border-t border-black/10 bg-neutral-50/80 py-5 text-xs font-mono text-neutral-500 text-center">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D71920]" />
-            <span className="text-black font-bold tracking-wider">DOCKMIND (AI)</span>
-            <span className="text-neutral-400">/</span>
-            <span>ZERO-COST CONTAINER PLATFORM</span>
-          </div>
-          <div className="flex flex-wrap justify-center items-center gap-2 text-neutral-600 font-medium">
-            <span>PYTHON 3.12</span>
-            <span className="text-neutral-300">·</span>
-            <span>{health?.ai_provider?.toUpperCase() || 'AI'}</span>
-            <span className="text-neutral-300">·</span>
-            <span>NOTHING WHITE EDITION</span>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

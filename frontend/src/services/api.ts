@@ -10,11 +10,37 @@ import {
   FinalReportResponse,
 } from '../types';
 
-async function apiFetch(path: string, options: RequestInit = {}) {
-  const response = await fetch(path, { ...options, signal: AbortSignal.timeout(90000) });
-  if (response.status === 401 || response.redirected) throw new Error('Sign in through Cloudflare Access and retry.');
+// This tab only. Do not persist personal codes in storage, cookies or URLs.
+let accessCode = '';
+
+export class AccessRequired extends Error {}
+export class AccessLocked extends Error {}
+
+export function signOut() {
+  accessCode = '';
+  window.location.reload();
+}
+
+async function apiFetch(path: string, options: RequestInit = {}, type = 'application/json', code = accessCode) {
+  if (!path.startsWith('/api/')) throw new Error('Invalid API path.');
+  const headers = new Headers(options.headers);
+  if (code) {
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      throw new AccessLocked('HTTPS is required to sign in.');
+    }
+    headers.set('Authorization', 'Bearer ' + code);
+  }
+  const response = await fetch(path, { ...options, headers, redirect: 'error', signal: AbortSignal.timeout(90000) });
+  if (response.status === 401 || response.headers.get('X-DockerMind-Access') === 'locked') {
+    if (accessCode) signOut();
+    if (response.status === 503) throw new AccessLocked('Staging access has not been configured.');
+    if (response.headers.get('WWW-Authenticate')?.startsWith('Bearer')) {
+      throw new AccessRequired('Sign in with a valid access code.');
+    }
+    throw new Error('Sign in through your organization and retry.');
+  }
   if (response.status === 413) throw new Error('Request exceeds the upload limit.');
-  if (response.ok && response.status !== 204 && !response.headers.get('content-type')?.includes('application/json')) {
+  if (response.ok && response.status !== 204 && !response.headers.get('content-type')?.includes(type)) {
     throw new Error('API returned an unexpected response. Check the deployment route.');
   }
   return response;
@@ -35,10 +61,12 @@ export const SAMPLE_PROJECTS = [
   },
 ];
 
-export async function fetchHealth(): Promise<HealthStatus> {
-  const res = await apiFetch('/api/health');
+export async function fetchHealth(code = accessCode): Promise<HealthStatus> {
+  const res = await apiFetch('/api/health', {}, 'application/json', code);
   if (!res.ok) throw new Error(`Health check failed: ${res.statusText}`);
-  return res.json();
+  const health = await res.json();
+  accessCode = code;
+  return health;
 }
 
 export async function verifyRepository(githubUrl: string): Promise<VerifyRepoResponse> {
@@ -208,8 +236,10 @@ export async function fetchFinalReport(buildId: string): Promise<FinalReportResp
   return res.json();
 }
 
-export function getDownloadZipUrl(sessionId: string): string {
-  return `/api/report/${sessionId}/download-zip`;
+export async function downloadReportZip(sessionId: string) {
+  const res = await apiFetch('/api/report/' + encodeURIComponent(sessionId) + '/download-zip', {}, 'application/zip');
+  if (!res.ok) throw new Error('Download unavailable.');
+  return res.blob();
 }
 
 export async function listPrivateRepositories(): Promise<{ id: number; name: string }[]> {

@@ -94,12 +94,29 @@ def generate_dockerfile_node(
     use_multistage: bool,
     pkg_manager: str,
     has_build: bool = False,
+    next_standalone: bool = False,
 ) -> tuple[str, list[str]]:
     notes = []
 
-    if not use_multistage and any(label in framework for label in ("Vite", "React", "Next.js")):
+    if framework == "Next.js" and not next_standalone:
+        # Standard Next builds use next start and do not contain .next/standalone.
+        lines = [f"FROM {base_image} AS builder", "WORKDIR /app", "COPY package*.json ./",
+                 "RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi",
+                 "COPY . .", "RUN npm run build" if has_build else "RUN ./node_modules/.bin/next build"]
+        if use_multistage:
+            lines.extend([f"FROM {base_image} AS runner", "WORKDIR /app",
+                          "COPY --from=builder --chown=node:node /app/ ./"])
+        elif non_root:
+            lines.append("RUN chown -R node:node .next")
+        lines.extend(["ENV NODE_ENV=production", f"ENV PORT={port}"])
+        if non_root:
+            lines.append("USER node")
+        lines.extend([f"EXPOSE {port}", 'CMD ["npm", "start"]'])
+        return "\n".join(lines), ["Standard Next.js build. Verify the start command and runtime environment."]
+
+    if not use_multistage and any(label in framework for label in ("Vite", "React")):
         notes.append("Single stage keeps build tools. Check your build and start scripts.")
-        command = "npm start" if "Next.js" in framework else f"npm run preview -- --host 0.0.0.0 --port {port}"
+        command = f"npm run preview -- --host 0.0.0.0 --port {port}"
         lines = [f"FROM {base_image}", "WORKDIR /app", "COPY . .",
                  "RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi",
                  "RUN npm run build", f"ENV PORT={port}"]
@@ -143,7 +160,7 @@ CMD ["nginx", "-g", "daemon off;"]
         return dockerfile.strip(), notes
 
     elif "Next.js" in framework:
-        notes.append("Requires Next.js standalone output. Verify the public directory and build script.")
+        notes.append("Next.js standalone output detected. Verify the build script.")
         dockerfile = f"""# Stage 1: Dependencies
 FROM node:22-alpine AS deps
 WORKDIR /app
@@ -155,6 +172,7 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+RUN mkdir -p public
 RUN npm run build
 
 # Stage 3: Runner
@@ -298,7 +316,11 @@ def generate_configurations_for_session(
     language = analysis_data.get("language", "Python")
     port = req.port_override or analysis_data.get("port", 8000)
     base_image = req.base_image_override or analysis_data.get("recommended_base_image", "python:3.12-slim")
-    startup_cmd = req.startup_command_override or analysis_data.get("startup_command", "python main.py")
+    # Older clients echo the detected command even when the user never edited it.
+    override = req.startup_command_override
+    if override == analysis_data.get("startup_command"):
+        override = None
+    startup_cmd = override or analysis_data.get("startup_command", "python main.py")
     entry_point = analysis_data.get("entry_point", "main.py")
     pkg_manager = analysis_data.get("package_manager", "pip")
     dep_files = analysis_data.get("dependency_files", [])
@@ -306,7 +328,7 @@ def generate_configurations_for_session(
     session_dir = get_session_dir(req.session_id)
     private = (session_dir / ".private").is_file()
     if (not 1 <= port <= 65535 or not startup_cmd.strip() or len(startup_cmd) > 512
-            or (language in {"Python", "JavaScript", "TypeScript"} or req.startup_command_override)
+            or (language in {"Python", "JavaScript", "TypeScript"} or override)
             and not re.fullmatch(r"[a-zA-Z0-9_./:@= +,-]+", startup_cmd)):
         raise ValueError("Invalid port or command")
     if private and (not req.non_root or req.base_image_override
@@ -335,8 +357,9 @@ def generate_configurations_for_session(
             use_multistage=req.use_multistage,
             pkg_manager=pkg_manager,
             has_build=analysis_data.get("has_node_build", False),
+            next_standalone=analysis_data.get("next_standalone", False),
         )
-    elif base_image.startswith("nginx") and not req.startup_command_override:
+    elif base_image.startswith("nginx") and not override:
         base_image = "nginxinc/nginx-unprivileged:alpine"
         port = 8080
         dockerfile = f'FROM {base_image}\nCOPY . /usr/share/nginx/html\nUSER 101\nEXPOSE 8080\nCMD ["nginx", "-g", "daemon off;"]'

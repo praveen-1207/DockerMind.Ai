@@ -60,6 +60,7 @@ export interface ProjectAnalysisResponse {
   port: number;
   env_variables: string[];
   private_snapshot: boolean;
+  generation_issue?: string;
   has_dockerfile: boolean;
   has_compose: boolean;
   structure_tree: FileTreeNode[];

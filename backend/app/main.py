@@ -6,6 +6,7 @@ Strictly Zero-Cost Docker Optimization Platform
 import asyncio
 import logging
 import os
+from ipaddress import ip_address
 import sys
 from contextlib import asynccontextmanager, suppress
 
@@ -17,8 +18,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.app.core import private_access
+from backend.app.core.access_codes import authenticate_code
 from backend.app.api.routes import github, repository, analysis, configuration, security, build, report, health
-from backend.app.core.config import MAX_REPO_SIZE_MB, REQUIRE_CLOUDFLARE_ACCESS
+from backend.app.core.config import ACCESS_HASHES, CLOUDFLARE_ACCESS_ENABLED, MAX_REPO_SIZE_MB, HOSTED_MODE
 from backend.app.core.demo_access import (
     AccessVerificationUnavailable,
     InvalidAccessAssertion,
@@ -82,9 +84,9 @@ async def lifespan(app):
 
 app = FastAPI(
     lifespan=lifespan,
-    docs_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/docs",
-    redoc_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/redoc",
-    openapi_url=None if REQUIRE_CLOUDFLARE_ACCESS else "/openapi.json",
+    docs_url=None if HOSTED_MODE else "/docs",
+    redoc_url=None if HOSTED_MODE else "/redoc",
+    openapi_url=None if HOSTED_MODE else "/openapi.json",
     title="DockMind AI API",
     description="Zero-cost, local AI-powered Docker configuration and diagnostic platform",
     version="1.0.0",
@@ -94,7 +96,7 @@ app = FastAPI(
 # limited to the known frontend origins.
 app.add_middleware(BodyLimit)
 imports = asyncio.Semaphore(1)
-work = asyncio.Semaphore(2 if REQUIRE_CLOUDFLARE_ACCESS else 6)
+work = asyncio.Semaphore(2 if HOSTED_MODE else 6)
 
 
 @app.exception_handler(OSError)
@@ -115,7 +117,7 @@ async def invalid_request(request, exc):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[] if REQUIRE_CLOUDFLARE_ACCESS else [
+    allow_origins=[] if HOSTED_MODE else [
         f"http://{host}:{os.environ.get('PORT', '3000')}" for host in ("localhost", "127.0.0.1")
     ],
     allow_credentials=True,
@@ -125,7 +127,7 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def require_cloudflare_access(request, call_next):
+async def protect_api(request, call_next):
     response = await authorize_request(request, call_next)
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -134,13 +136,33 @@ async def require_cloudflare_access(request, call_next):
 
 
 async def authorize_request(request, call_next):
-    if not REQUIRE_CLOUDFLARE_ACCESS and request.method in {"POST", "DELETE"}:
+    if request.scope["path"] == "/":
+        return await call_next(request)
+    if not HOSTED_MODE:
+        # Local development is only for loopback. Never infer identity from a proxy header.
+        server = request.scope.get("server")
+        try:
+            local = bool(server and ip_address(server[0]).is_loopback)
+        except ValueError:
+            local = False
+        if not local:
+            return JSONResponse({"detail": "Hosted authentication required."}, 403)
+    if not HOSTED_MODE and request.method in {"POST", "DELETE"}:
         origin = request.headers.get("origin")
         port = os.environ.get("PORT", "3000")
         if origin and origin not in {f"http://localhost:{port}", f"http://127.0.0.1:{port}",
                                      "http://localhost:8001", "http://127.0.0.1:8001"}:
             return JSONResponse({"detail": "Untrusted local origin."}, 403)
-    if REQUIRE_CLOUDFLARE_ACCESS and request.scope["path"] != "/":
+    if HOSTED_MODE and not CLOUDFLARE_ACCESS_ENABLED:
+        if not ACCESS_HASHES:
+            return JSONResponse({"detail": "Staging access is not configured."}, 503,
+                                headers={"X-DockerMind-Access": "locked"})
+        owner = authenticate_code(request.headers.getlist("authorization"), ACCESS_HASHES)
+        if not owner:
+            return JSONResponse({"detail": "A valid access code is required."}, 401,
+                                headers={"WWW-Authenticate": 'Bearer realm="DockerMind"'})
+        principal.set(owner)
+    elif CLOUDFLARE_ACCESS_ENABLED:
         assertions = request.headers.getlist("cf-access-jwt-assertion")
         assertion = assertions[0] if len(assertions) == 1 else None
         if not assertion:
@@ -168,8 +190,6 @@ async def authorize_request(request, call_next):
                 status_code=503,
                 content={"detail": "Cloudflare Access verification is unavailable."},
             )
-    if request.scope["path"] == "/":
-        return await call_next(request)
     if work.locked():
         return JSONResponse({"detail": "Service busy. Retry shortly."}, 429)
     async with work:
@@ -181,7 +201,7 @@ async def dispatch_request(request, call_next):
         if imports.locked():
             return JSONResponse({"detail": "Import busy. Retry shortly."}, 429)
         async with imports:
-            if await run_in_threadpool(expire_workspaces) >= (4 if REQUIRE_CLOUDFLARE_ACCESS else 8):
+            if await run_in_threadpool(expire_workspaces) >= (4 if HOSTED_MODE else 8):
                 return JSONResponse({"detail": "Temporary workspace capacity reached."}, 503)
             response = await call_next(request)
     else:
@@ -202,13 +222,7 @@ app.include_router(health.router)
 
 @app.get("/")
 def read_root():
-    return {
-        "app": "DockMind AI",
-        "tagline": "Dockerize Your Project. Instantly.",
-        "status": "online",
-        "python_version": sys.version.split()[0],
-        "zero_cost": True,
-    }
+    return {"status": "online"}
 
 
 if __name__ == "__main__":

@@ -28,20 +28,19 @@ function startFastApiBackend() {
 
   const envPath = path.join(REPO_ROOT, 'backend', '.env');
   const local = !IS_PRODUCTION && existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : {};
-  const aiSettings = Object.fromEntries(Object.entries(local).filter(([key]) =>
-    ['AI_PROVIDER', 'GROQ_API_KEY', 'GROQ_MODEL'].includes(key)
+  const backendSettings = Object.fromEntries(Object.entries(local).filter(([key]) =>
+    ['AI_PROVIDER', 'GROQ_API_KEY', 'GROQ_MODEL', 'DEMO_MODE', 'DEMO_BUILDS_ENABLED',
+     'DOCKMIND_ACCESS_HASHES', 'CLOUDFLARE_ACCESS_ENABLED', 'CLOUDFLARE_ACCESS_TEAM_DOMAIN',
+     'CLOUDFLARE_ACCESS_AUD', 'DEMO_ALLOWED_EMAILS'].includes(key)
   ));
 
+  const backendEnv = { ...backendSettings, ...process.env, PYTHONPATH: REPO_ROOT };
   pythonProcess = spawn(
     pythonCmd,
     ['-m', 'uvicorn', 'backend.app.main:app', '--host', '127.0.0.1', '--port', String(FASTAPI_PORT)],
     {
       cwd: REPO_ROOT,
-      env: {
-        ...aiSettings,
-        ...process.env,
-        PYTHONPATH: REPO_ROOT,
-      },
+      env: backendEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
@@ -59,6 +58,8 @@ function startFastApiBackend() {
   pythonProcess.on('exit', (code, signal) => {
     console.log(`[FastAPI] Process exited with code ${code} / signal ${signal}`);
   });
+  const enabled = process.env.CLOUDFLARE_ACCESS_ENABLED ?? backendSettings.CLOUDFLARE_ACCESS_ENABLED ?? '';
+  return ['true', '1', 'yes', 'on'].includes(enabled.trim().toLowerCase());
 }
 
 // Clean up child process on exit
@@ -71,12 +72,12 @@ process.on('SIGTERM', () => {
   process.exit();
 });
 
-startFastApiBackend();
+const requireAccessAssertion = startFastApiBackend();
 
-// Proxy /api/* to FastAPI backend; Access is mandatory in production.
+// FastAPI always verifies the configured authentication mechanism.
 app.use(
   '/api',
-  createApiProxyMiddleware(FASTAPI_PORT, IS_PRODUCTION),
+  createApiProxyMiddleware(FASTAPI_PORT, requireAccessAssertion),
 );
 
 async function startServer() {

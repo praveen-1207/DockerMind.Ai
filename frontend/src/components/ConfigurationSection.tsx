@@ -83,14 +83,11 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
             className="p-2 rounded-xl bg-neutral-100 border border-black/10 hover:border-black/20 text-neutral-600 hover:text-black transition-all cursor-pointer flex items-center gap-1.5 text-xs font-mono font-medium shadow-2xs"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>BACK</span>
+            <span>Back</span>
           </button>
           <div>
-            <div className="text-xs font-mono text-neutral-500 uppercase tracking-widest font-semibold">
-              [STAGE 04] // DOCKER SPECIFICATIONS
-            </div>
             <h2 className="text-xl font-bold font-mono text-black flex items-center gap-2">
-              <span>Production Container Bundle</span>
+              <span>Docker files</span>
               <span className="text-xs font-mono text-neutral-500 font-semibold">({config.base_image})</span>
             </h2>
           </div>
@@ -104,7 +101,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
             className="px-4 py-2.5 rounded-xl bg-neutral-100 hover:bg-neutral-200/80 text-black text-xs font-mono font-bold flex items-center gap-2 border border-black/15 transition-all cursor-pointer shadow-2xs"
           >
             <FileArchive className="w-3.5 h-3.5 text-[#D71920]" />
-            <span>{zipping ? 'ZIPPING...' : 'ZIP BUNDLE'}</span>
+            <span>{zipping ? 'Preparing...' : 'Download ZIP'}</span>
           </button>
 
           <button
@@ -119,7 +116,7 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
               </>
             ) : (
               <>
-                <span>Run Security Audit</span>
+                <span>Run security audit</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
@@ -132,16 +129,16 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
       <div className="nothing-card rounded-2xl p-6 sm:p-8 space-y-6">
         {/* Toggle Bar */}
         <div className="bg-neutral-100/90 rounded-xl p-4 border border-black/10 flex flex-wrap items-center justify-between gap-4 text-xs font-mono">
-          <div className="flex flex-wrap items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2.5 text-neutral-800 hover:text-black cursor-pointer select-none font-medium">
               <input
                 type="checkbox"
                 disabled={!config.dockerfile.includes('npm run build')}
                 checked={useMultistage && config.dockerfile.includes('npm run build')}
                 onChange={(e) => setUseMultistage(e.target.checked)}
-                className="rounded border-black/20 text-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
+                className="rounded border-black/20 accent-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
               />
-              <span className="uppercase tracking-wider">Multi-Stage Build</span>
+              <span className="font-sans text-sm">Multi-stage build</span>
             </label>
 
             <label className="flex items-center gap-2.5 text-neutral-800 hover:text-black cursor-pointer select-none font-medium">
@@ -150,9 +147,9 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
                 disabled={privateSnapshot}
                 checked={nonRoot}
                 onChange={(e) => setNonRoot(e.target.checked)}
-                className="rounded border-black/20 text-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
+                className="rounded border-black/20 accent-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
               />
-              <span className="uppercase tracking-wider">Prefer non-root user</span>
+              <span className="font-sans text-sm">Non-root user</span>
             </label>
 
             <label className="flex items-center gap-2.5 text-neutral-800 hover:text-black cursor-pointer select-none font-medium">
@@ -160,9 +157,9 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
                 type="checkbox"
                 checked={includeCompose}
                 onChange={(e) => setIncludeCompose(e.target.checked)}
-                className="rounded border-black/20 text-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
+                className="rounded border-black/20 accent-[#D71920] focus:ring-[#D71920] w-4 h-4 bg-white"
               />
-              <span className="uppercase tracking-wider">docker-compose.yml</span>
+              <span className="font-sans text-sm">Include Compose</span>
             </label>
           </div>
 
@@ -172,24 +169,22 @@ export const ConfigurationSection: React.FC<ConfigurationSectionProps> = ({
             className="text-xs font-mono font-bold text-[#D71920] hover:text-black flex items-center gap-1.5 cursor-pointer uppercase transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Apply Options</span>
+            <span>Apply options</span>
           </button>
         </div>
 
-        {/* Strategy Notes */}
-        {config.strategy_notes.length > 0 && (
-          <div className="space-y-1.5 p-4 rounded-xl bg-neutral-50/80 border border-black/10 font-mono text-xs text-neutral-700">
-            {config.strategy_notes.map((note, idx) => (
-              <div key={idx} className="flex items-center gap-2">
-                <span className="text-[#D71920] font-bold">✓</span>
-                <span className="font-medium">{note}</span>
-              </div>
-            ))}
-          </div>
+        {config.strategy_notes.some(note => note.includes('Build context blocked')) && (
+          <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-900">Sensitive files detected. Remove secrets and reimport before building.</p>
         )}
-
-        {/* Tabbed Code Viewer */}
         <CodeViewer files={files} />
+        {config.strategy_notes.length > 0 && (
+          <details className="rounded-xl border border-neutral-200 p-4 text-sm">
+            <summary className="font-semibold">Configuration notes</summary>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed text-neutral-600">
+              {config.strategy_notes.map((note, i) => <li key={i}>{note}</li>)}
+            </ul>
+          </details>
+        )}
       </div>
     </div>
   );

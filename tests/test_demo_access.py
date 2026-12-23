@@ -196,10 +196,11 @@ class CloudflareAccessVerifierTests(unittest.TestCase):
         self.assertIs(key, self.public_key)
         refresh.assert_not_awaited()
 
-    def test_demo_mode_fails_startup_without_access_configuration(self):
+    def test_explicit_cloudflare_rejects_incomplete_configuration(self):
         project_root = Path(__file__).resolve().parents[1]
         env = os.environ.copy()
         env["DEMO_MODE"] = "true"
+        env["CLOUDFLARE_ACCESS_ENABLED"] = "true"
         env.pop("CLOUDFLARE_ACCESS_TEAM_DOMAIN", None)
         env.pop("CLOUDFLARE_ACCESS_AUD", None)
         env.pop("DEMO_ALLOWED_EMAILS", None)
@@ -215,10 +216,12 @@ class CloudflareAccessVerifierTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("CLOUDFLARE_ACCESS_TEAM_DOMAIN", result.stderr)
 
-    def test_production_fails_startup_without_access_configuration(self):
+    def test_production_starts_locked_without_access_configuration(self):
         project_root = Path(__file__).resolve().parents[1]
         env = os.environ.copy()
         env["NODE_ENV"] = "production"
+        env["CLOUDFLARE_ACCESS_ENABLED"] = "false"
+        env.pop("DOCKMIND_ACCESS_HASHES", None)
         env["DEMO_MODE"] = "false"
         env.pop("CLOUDFLARE_ACCESS_TEAM_DOMAIN", None)
         env.pop("CLOUDFLARE_ACCESS_AUD", None)
@@ -232,30 +235,26 @@ class CloudflareAccessVerifierTests(unittest.TestCase):
             text=True,
             timeout=10,
         )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            "NODE_ENV=production requires CLOUDFLARE_ACCESS_TEAM_DOMAIN",
-            result.stderr,
-        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class DemoAccessMiddlewareTests(unittest.TestCase):
     def setUp(self):
-        self.client = TestClient(app)
+        self.client = TestClient(app, base_url="http://127.0.0.1")
 
     def test_demo_api_rejects_missing_assertion(self):
-        with patch("backend.app.main.REQUIRE_CLOUDFLARE_ACCESS", True):
+        with patch("backend.app.main.CLOUDFLARE_ACCESS_ENABLED", True):
             response = self.client.get("/api/not-a-route")
         self.assertEqual(response.status_code, 401)
 
     def test_demo_api_protects_health_route(self):
-        with patch("backend.app.main.REQUIRE_CLOUDFLARE_ACCESS", True):
+        with patch("backend.app.main.CLOUDFLARE_ACCESS_ENABLED", True):
             response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 401)
 
     def test_demo_api_verifies_assertion_before_route_handling(self):
         with (
-            patch("backend.app.main.REQUIRE_CLOUDFLARE_ACCESS", True),
+            patch("backend.app.main.CLOUDFLARE_ACCESS_ENABLED", True),
             patch(
                 "backend.app.main.verify_access_assertion",
                 new_callable=AsyncMock,
@@ -270,7 +269,7 @@ class DemoAccessMiddlewareTests(unittest.TestCase):
 
     def test_local_api_does_not_require_or_verify_assertion(self):
         with (
-            patch("backend.app.main.REQUIRE_CLOUDFLARE_ACCESS", False),
+            patch("backend.app.main.CLOUDFLARE_ACCESS_ENABLED", False),
             patch(
                 "backend.app.main.verify_access_assertion",
                 new_callable=AsyncMock,
@@ -282,7 +281,7 @@ class DemoAccessMiddlewareTests(unittest.TestCase):
 
     def test_demo_api_fails_closed_when_jwks_is_unavailable(self):
         with (
-            patch("backend.app.main.REQUIRE_CLOUDFLARE_ACCESS", True),
+            patch("backend.app.main.CLOUDFLARE_ACCESS_ENABLED", True),
             patch(
                 "backend.app.main.verify_access_assertion",
                 new_callable=AsyncMock,

@@ -1,49 +1,55 @@
-# Deploy a private DockMind demo
+﻿# Restricted DockerMind deployment
 
-Read the [Phase 2 release checklist](phase2.md) first. All hosted steps require authorization.
+The default Render Blueprint uses individual access codes. No Cloudflare setup, custom domain or email list is required. The code protects the API. The sign-in page, compiled frontend and minimal GET / liveness response are public. Use only synthetic or public projects on shared staging.
 
-The hosted demo supports repository verification, ZIP uploads, analysis, Dockerfile generation and static security checks. Both simulated and real builds are disabled in demo mode. Build logs, AI repair and reports that depend on a build are unavailable. The service does not provision Docker. Use trusted projects only.
+## 1. Issue access
 
-## Setup
+On a trusted workstation in the project root, run the following once for each invited person.
 
-1. After approval, select the same reviewed revision on both hosts. Do not assume the remote branch includes uncommitted files. Choose a custom frontend hostname you control in Cloudflare. Create a Cloudflare Access self-hosted application covering the entire hostname, including /api/*, and allow only your testers. Record the application audience (AUD) and team domain.
-2. In Render create a Blueprint from the repository root using [render.yaml](../render.yaml). Supply the three values below at creation. Leave the working directory at the repository root so Python can import backend.app. Check that the assigned HTTPS URL returns JSON with status online at /.
-3. Import the same branch into Vercel with **Root Directory** set to **frontend**. Use Vite and Node 22.x. Set RENDER_API_ORIGIN to the exact Render origin, for example `https://dockmind-api-xxxx.onrender.com`, with no /api suffix. Set it for each deployment environment you use. Redeploy after changing it. [vercel.ts](../frontend/vercel.ts) routes /api/* to Render. The local Express server is unused.
-4. Add the chosen hostname to Vercel, complete domain verification and enable Cloudflare proxying with strict TLS. Sign in through the protected hostname. Direct vercel.app visits can show the static UI but lack the Access assertion required by the API.
+~~~powershell
+python -m scripts.create_access_code
+~~~
 
-| Render variable | Value |
+The helper creates a random 256-bit personal code in a new text file in your home directory. It prints the path and SHA-256 fingerprint. Protect the file, move the code into a password manager and remove the plaintext copy when you have stored it safely. Give the code only to its intended user using a secure channel. Never commit it, send it in chat, or use your Groq key to log in. Only the fingerprint belongs in Render.
+
+Use one code per person. Each fingerprint names a separate workspace owner. Anyone holding a code can act as that owner. Keep an offline record of who received each fingerprint. Add up to 100 fingerprints separated by commas. Removing a fingerprint and restarting all backend instances revokes that credential. Rotation creates a new workspace identity. Sign-out only clears this browser tab. Codes have no automatic expiration or MFA.
+
+## 2. Render backend
+
+Use the repository root, render.yaml, Python 3.12 and a single worker. Keep credentials out of build arguments and logs.
+
+| Setting | Value |
 | --- | --- |
-| CLOUDFLARE_ACCESS_TEAM_DOMAIN | Team hostname such as team.cloudflareaccess.com without a scheme |
-| CLOUDFLARE_ACCESS_AUD | Application audience tag from Access |
-| DEMO_ALLOWED_EMAILS | Comma-separated email addresses matching the Access policy |
+| PYTHON_VERSION | 3.12.12 |
+| DEMO_MODE | true |
+| DEMO_BUILDS_ENABLED | false |
+| CLOUDFLARE_ACCESS_ENABLED | false |
+| DOCKMIND_ACCESS_HASHES | Private backend setting with one or more fingerprints |
+| AI_PROVIDER | groq |
+| GROQ_MODEL | openai/gpt-oss-120b |
+| GROQ_API_KEY | Backend secret for AI tips |
 
-## Verify after deployment
-
-- Request /api/health directly on Render without credentials. Expect 401. Use / for the Render health check.
-- Open /api/health on the protected frontend after signing in. Expect 200 and JSON. If it returns 401, check Access coverage, assertion forwarding, audience and email settings. Keep DEMO_MODE enabled.
-- Upload a small test ZIP, run analysis, generate a Dockerfile and run the security check. Confirm that a build is blocked.
-- Keep one worker and one instance. Sessions and project files are temporary. A restart, redeploy or idle shutdown can require uploading again. If the API times out on first use, wait for Render to wake up and retry.
-
-For rollback, restore the previous working deployment on each host and repeat the checks above.
-
-## Platform commands
-
-Review branch auto-deploy settings first. Use the complete tested revision. Render supplies PORT. The Blueprint selects Python 3.12.12, DEMO_MODE=true and DEMO_BUILDS_ENABLED=false. Set AI_PROVIDER=groq and GROQ_MODEL=openai/gpt-oss-120b. Supply GROQ_API_KEY as a Render-only secret. Supply the three Access fields listed above.
-
-Run these commands as the Render build and start commands from the repository root.
+Render provides PORT and RENDER. Leave DOCKMIND_GITHUB_APP_FILE and the three legacy Access variables unset. Missing access fingerprints lock hosted endpoints with 503. An invalid fingerprint list fails startup. Missing Groq credentials disable AI tips while authenticated static features continue working. The backend never runs Docker images.
 
 ~~~sh
 python -m pip install -r backend/requirements.txt
 python -m uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 16 --timeout-keep-alive 5 --no-access-log
 ~~~
 
-After checking https://YOUR-SERVICE.onrender.com/ set RENDER_API_ORIGIN in Vercel before building. Vercel runs these commands in frontend and serves dist.
+Use / as the public health check. Authenticated /api/health returns application diagnostics. The public probe only confirms the process responds. An unconfigured server can pass that probe.
 
-~~~sh
-npm ci --include=dev
-npm run lint && npm run build
-~~~
+## 3. Vercel frontend
 
-Verify /api/health on the protected hostname. Test two invited users, logout, an excluded identity, a small ZIP and one near the platform limit. Host limits may be lower than the application limits. Confirm assertion forwarding without logging tokens.
+Use frontend as root, Vite, Node 22, npm ci --include=dev, npm run lint && npm run build, and output directory dist. Set RENDER_API_ORIGIN to the assigned HTTPS Render origin without a path. Do not put API keys, user codes or fingerprints in Vercel or VITE_ variables.
 
-Monitor HTTP failures, cold starts and workspace capacity. Uvicorn access logging is disabled to avoid recording session IDs. Review upstream log retention and configure edge rate and request-size limits before broadening access. The hosted UI offers JSON findings and configuration downloads while hiding local checks.
+The browser uses same-origin /api routes. Confirm the Vercel rewrite preserves Authorization and WWW-Authenticate. The app keeps a personal code in memory for the current tab. HTTP clients send a single Authorization header with the Bearer scheme. Never put a code in a query parameter. Use HTTPS throughout and redact Authorization from telemetry. Refreshing signs out. A credential grants no private GitHub access.
+
+## 4. Verify the release
+
+Follow the [staging checks](staging.md). Confirm anonymous and invalid requests fail on both the Vercel route and direct Render origin. Test two users, revocation, ZIP import, public GitHub, configuration, downloads and Groq. Apply upstream request limits and usage budgets. In-process concurrency limits alone cannot stop abuse. Verify the new backend, sign-in UI and configuration are included in the same revision before deploying.
+
+## Deployment modes
+
+- Local development without auth settings is for a trusted loopback host only. Never tunnel or expose that process. npm run dev forwards selected backend/.env settings to the Python process. Direct Uvicorn uses process variables.
+- DEMO_MODE=true or NODE_ENV=production enables hosted restrictions. Configuring personal fingerprints also selects these restrictions. A Render host rejects DEMO_MODE=false. Never turn authentication off by changing the deployment type.
+- Existing dedicated Access installations can explicitly set CLOUDFLARE_ACCESS_ENABLED=true and supply CLOUDFLARE_ACCESS_TEAM_DOMAIN, CLOUDFLARE_ACCESS_AUD and DEMO_ALLOWED_EMAILS. This mode verifies signed assertions and the email allowlist. It rejects incomplete configuration and never falls back to personal codes. The [private GitHub integration](private-repository-security.md) still requires this mode, a dedicated host and separate GitHub grants. It remains disabled on Render.
