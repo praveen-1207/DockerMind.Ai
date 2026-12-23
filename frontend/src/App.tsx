@@ -23,7 +23,6 @@ import {
   fetchFinalReport,
 } from './services/api';
 import { deleteWorkspace } from './services/api';
-import { ParticleField } from './components/ParticleField';
 import { Navbar } from './components/Navbar';
 import { EngineStatusModal } from './components/EngineStatusModal';
 import { GuideModal } from './components/GuideModal';
@@ -361,8 +360,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen text-neutral-900 flex flex-col font-sans selection:bg-[#D71920]/20 selection:text-[#D71920] particle-shell">
-      <ParticleField />
+    <div className="min-h-screen text-neutral-900 flex flex-col font-sans selection:bg-[#D71920]/20 selection:text-[#D71920] bg-white">
       <Navbar
         health={health}
         onOpenHealthModal={() => setHealthModalOpen(true)}
